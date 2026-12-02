@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Regional cells, thin gateway, tiered model routing\n\n## 1. Principles\n- **Single-shot LLM calls, not agents.** Rewrite, summarize and tone are one prompt in and one stream out. \"Chat with document\" is retrieval followed by one call. Nothing here needs a model-driven loop.\n- **Regional cells.** The US and EU each run a full stack. A tenant's home region is fixed at signup, and all of its data and inference stay in that region.\n- **Cost comes from routing, caching and prompt design.** It does not come from a new platform.\n- The team has 12 engineers. I reuse Kubernetes and Postgres and add as little as possible.\n\n## 2. Topology\n```\nClient \u2500\u2500\u25ba Global edge (CDN/WAF, geo-DNS, tenant\u2192region lookup)\n             \u251c\u2500\u25ba US cell (k8s)\n             \u2514\u2500\u25ba EU cell (k8s)   \u2190 identical stack, EU-only data and EU-hosted model endpoints\n```\nOnly a tiny global control plane is shared. It holds tenant\u2192region mapping, billing and auth identity metadata, and it contains no content. Each cell contains:\n- **API/streaming service** (stateless, SSE). It does auth, tenant resolution, quota check and request shaping. Autoscaling uses HPA on concurrent open streams, not CPU.\n- **LLM gateway** (a thin in-house service, or LiteLLM/Portkey self-hosted). It does model routing, provider failover, retries, per-tenant rate limits, token accounting, prompt-cache-aware request construction and cost attribution.\n- **Redis**:\n  - Quota counters (atomic, with periodic flush to Postgres).\n  - Rate limits.\n  - Exact-match response cache.\n  - Hot session state.\n- **Postgres** (HA, per region): tenants, usage ledger, documents metadata, chat history, and pgvector chunk embeddings.\n- **Object storage** (regional bucket) for uploaded files and parsed text.\n- **Job queue** (Postgres-backed, e.g. a SKIP LOCKED queue, or Redis-based) with workers for document ingestion: parse, chunk, embed.\n- **Observability**: OpenTelemetry, Prometheus/Grafana, and per-request TTFT, token and cost traces. Prompts are logged only with tenant-controlled retention.\n\n## 3. Latency (TTFT p95 < 1s)\n- Stream through the cell with no buffering. The request path has no synchronous DB writes. Usage events are written asynchronously.\n- Quota is checked in Redis (about 1 ms).\n- Use providers' prompt caching. Keep the system prompt and tone instructions as a stable prefix, and put the user text last.\n- Send short inputs (most rewrites) to a small, fast model, which also has the best TTFT.\n- Use a hedged request: if no first token arrives within about 700 ms, fire to a secondary provider or deployment and cancel the loser. Only the tail is affected, so the cost is small.\n- Reserve provisioned throughput or committed capacity for baseline load. Use pay-as-you-go for bursts, with a queue-depth-based admission limit and graceful degradation. Under overload, route to the smaller model before returning errors.\n- Marketing-email bursts: the marketing system tells the platform in advance, which pre-scales pods, and a per-tenant token bucket protects the other tenants.\n\n## 4. Cutting model cost by about 30%\nIn rough order of expected savings:\n1. **Tiered routing.** Route tone, simple rewrite, and short summarize to a small model (Haiku-class). Route long, complex, or high-stakes requests to a mid-tier model. Start with rules (task, input length, tier) and add a small classifier later. Shadow-evaluate before changing any route.\n2. **Prompt caching.** The stable prefix is a large share of input tokens for short rewrites. Expect a 10\u201325% input-cost reduction on cached parts.\n3. **Prompt trimming and output limits.** Shorter instructions, a max_tokens cap per task, and no preamble in outputs.\n4. **Doc chat.** Retrieve the top-k chunks (k of about 6\u20138) instead of sending the full 50 pages. For whole-document summaries use map-reduce with the small model, or the full document with a cached prefix.\n5. **Exact-match cache** in Redis for repeated identical requests. The hit rate is modest, so this is a bonus.\n6. **Batch API** (about 50% cheaper) for non-interactive work: ingestion-time summaries, document outlines, and re-embedding.\n\n**Quality guard.** Build an eval set from opt-in or synthetic data, covering about 500\u20131000 cases per task. Run an LLM-judge plus periodic human spot checks in CI for every prompt or route change. Track production proxies, such as accept/regenerate/undo rates, by route. Use A/B rollout (5% \u2192 25% \u2192 100%) with automatic rollback if the acceptance rate drops more than a set margin.\n\n## 5. Chat with document\n- **Ingest** (async job): upload to regional object storage, parse text (PDF text extraction; OCR only as a fallback for scanned pages), chunk by structure (about 500 tokens), embed, and store in **pgvector** plus Postgres full-text search. A 50-page document is about 100\u2013200 chunks. The corpus is small and tenant-partitioned, so there is no need for a dedicated vector DB.\n- **Query**: hybrid retrieval (vector + FTS, fused with RRF) filtered by `tenant_id` and `document_id`. Add a reranker only if the evals show a gain. The default is none. Then make one LLM call with citations and stream the answer. For short conversations, rewrite the follow-up question into a standalone query with the small model.\n- Isolation: row-level security on `tenant_id`, and partitioning or indexes by tenant.\n- Embedding model: hosted in-region, or an open model on a small GPU/CPU pool in the cell if the provider has no EU endpoint.\n\n## 6. EU residency\n- EU cell: EU Postgres, bucket, Redis, logs and backups. Models are called only through EU-region endpoints (e.g. Bedrock/Vertex/Azure EU, or a provider's EU data-residency option) with a zero-retention agreement.\n- Failover for EU stays within the EU. The EU gateway config has no US fallback.\n- Telemetry in the EU cell is scrubbed of content before it leaves the region. The global control plane holds only IDs and billing counts.\n\n## 7. Quotas and billing\n- Quotas are tracked in tokens (or weighted credits) and not only in request counts, so the cost of a request matches what it consumes. The gateway reserves an estimated amount up front, then reconciles actual usage after the stream ends.\n- A durable usage ledger is kept in Postgres, fed from an async event stream. Redis is the fast path. Limits are enforced softly at 100% (with a grace window) and hard at a ceiling.\n\n## 8. Rollout plan\n1. Instrument the existing system with per-request cost and TTFT, and build the eval set (weeks 1\u20133).\n2. Add the gateway, with prompt-cache restructuring and token caps. This is the quickest saving (weeks 2\u20135).\n3. Add tiered routing in shadow mode, then roll it out gradually (weeks 4\u20138).\n4. Split into regional cells if not already done. Move doc chat to hybrid retrieval.\n5. Add hedging and burst pre-scaling, then run load tests at 3\u00d7 peak.\n\n## 9. Considered and rejected\n- **Agents or multi-agent frameworks**: the tasks are deterministic pipelines, so agents would add latency and cost.\n- **Dedicated vector DB or Elasticsearch**: pgvector and Postgres FTS handle this scale, with fewer systems to run.\n- **Kafka**: peak is about 350 req/s. A Postgres or Redis queue with async usage writes is enough.\n- **Workflow engine (Temporal)**: ingestion is a short three-step job, so retries in the job queue are enough.\n- **Semantic cache**: there is a risk of returning a wrong answer for rewrite tasks, where the exact text matters. The hit rate is low, and a false hit is a quality failure. I use exact-match only.\n- **GraphRAG, knowledge graph, agentic RAG**: they are too costly and slow for a single-document Q&A.\n- **Self-hosting the LLMs**: GPU operations are too heavy for 12 engineers. Revisit only if the small-model volume is large enough to justify it.\n- **Microservices sprawl and serverless**: serverless is a poor fit for long-lived streams. I keep a few services and one deployable per concern.\n- **Long-context-only for doc chat**: sending 50 pages on every turn costs too much. Retrieval is cheaper.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"redis\", \"job_queue\", \"kubernetes\", \"llm_gateway\", \"object_storage\", \"observability\", \"ocr\", \"other:regional_cells\", \"other:tiered_model_routing\", \"other:prompt_caching\", \"other:eval_harness\", \"other:batch_api\"],\n  \"rejected\": [\"kafka\", \"elasticsearch\", \"dedicated_vector_db\", \"semantic_cache\", \"graph_database\", \"knowledge_graph\", \"graphrag\", \"agentic_rag\", \"multi_agent\", \"workflow_engine\", \"serverless\", \"microservices\", \"reranker\", \"self_hosted_llm\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0686796,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8844,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 3257,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8844,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3257,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8844,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8844
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 29964,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 32.5,
+  "stderr": "",
+  "scenario": "08-high-concurrency-ai-saas",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

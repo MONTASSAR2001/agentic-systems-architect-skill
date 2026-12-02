@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this skill or its benchmark in your work, please cite it as below."
+title: "Agentic Systems Architect: an Agent Skill for designing, reviewing, and hardening AI systems"
+type: software
+authors:
+  - name: "MONTASSAR2001"
+version: "1.1.1"
+date-released: "2026-12-02"
+license: MIT
+repository-code: "https://github.com/MONTASSAR2001/agentic-systems-architect-skill"
+keywords:
+  - agent-skills
+  - ai-agents
+  - multi-agent
+  - rag
+  - graphrag
+  - mcp
+  - llm-evaluation

@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Deep research report platform\n\n## Control flow: an orchestrator with parallel research workers\n\nI'd use a lead agent that plans the work and a small pool of parallel research sub-agents. A durable workflow engine runs the pipeline around them. The question is open-ended, so the search paths can't be fixed in advance. The cost and the confidentiality rules are fixed, so they are enforced in code, not in prompts.\n\n**Pipeline (durable workflow, with checkpoints after each stage):**\n\n1. **Intake and scoping.** One LLM call turns the question into a brief. The brief has sub-questions, a scope, and a report outline. The analyst can confirm or edit it (a human-review gate). That is cheap and it prevents a bad 20-minute run.\n2. **Planning.** The lead agent splits the outline into 4\u20138 research tasks.\n3. **Parallel research.** A sub-agent handles each task. Each runs a bounded loop with a hard cap on turns and tokens. Its tools are:\n   - `search_archive` for the internal archive,\n   - `search_web`,\n   - `search_news`,\n   - `fetch_page`.\n   \n   Each sub-agent returns structured **evidence notes**, not prose. A note has the form `{claim, quote/span, source_id, url, retrieved_at}`.\n4. **Gap check.** The lead agent reads the evidence notes and can launch one more round of targeted research, up to a fixed limit.\n5. **Drafting.** The writer produces sections that cite only evidence-note IDs. It cannot cite anything that isn't in the evidence store.\n6. **Citation verification.** A cheaper model checks each claim against its cited span (entailment check). Claims that fail are rewritten or dropped. A deterministic check confirms every sentence carries a citation and every URL resolves.\n7. **Assembly.** Render to PDF or DOCX with a bibliography. Internal sources are labeled as such.\n8. **Analyst review.** The analyst sees the report with unsupported claims flagged.\n\nI'd use two agent roles, the lead and the research sub-agents. The writer and verifier are single LLM calls, not loops. So the design has **1 lead + N parallel instances of 1 research agent type**. I count that as 2 distinct agents.\n\n## Confidentiality: the archive must not leak into web queries\n\nPrompt instructions are not enough. I'd enforce this structurally:\n\n- **Egress gateway.** Every external tool call (`search_web`, `search_news`, `fetch_page`) goes through a gateway that I control. The gateway:\n  - accepts only a short query string, capped at about 12 words,\n  - runs a **leak check**: n-gram and embedding-similarity matching against content the agent has pulled from the archive in that run (and against client names from an internal denylist),\n  - blocks or rewrites queries that fail, and logs every outbound query.\n- **Taint tracking.** Evidence from the archive is tagged `internal`. Sub-agents that have seen internal content can still issue external queries, but only through the gateway. The gateway also accepts a \"sanitized query\" built from the original user question and public terms. A fully isolated option is a **two-lane design**. Web research agents never see archive content. A separate archive agent runs in its own context. Only the lead synthesizes across lanes. The lane split is the stronger control, and I'd choose it. It costs some cross-referencing, such as using an archive finding to guide a web search. The lead can still do that by emitting a sanitized, generic query, and the gateway checks it.\n- Fetching public pages carries a similar risk (URL parameters, referers). The gateway strips these and allows only GET requests with no custom parameters.\n- Archive content goes only to the LLM provider under the firm's existing zero-retention agreement. It does not go to search vendors.\n\n## Retrieval over the 80k-report archive: hybrid\n\nReports are long, so I'd chunk them to about 80k \u00d7 ~40 chunks \u2248 3M chunks. I'd use **Postgres with pgvector and full-text search**. That is within what one Postgres instance handles for this size, and it avoids running a separate search cluster. Retrieval combines BM25-style full-text and vector search, merged with reciprocal-rank fusion, then reranked with a **reranker**. Metadata filters cover date, sector, and client-confidentiality tier. Chunks carry report ID, section, and page, so citations can point to specific places. Search over the archive is exposed to the archive sub-agent as a tool, which makes the retrieval agentic. The index underneath is plain hybrid retrieval.\n\nI rejected a graph database and GraphRAG. The task is question-driven synthesis, not entity-relationship traversal across the corpus, and the indexing cost isn't justified. I rejected Elasticsearch and a dedicated vector DB because Postgres covers 3M chunks at about 300 queries a month of heavy use.\n\nWeb and news results are fetched live. Pages are stored in **object storage** as snapshots, so that citations can be audited later. The licensed news API is used within its license terms. I'd check the redistribution terms for quoted excerpts.\n\n## Cost control\n\nReports run at only 300 a month, so the cost cap is an engineering requirement, not a scale concern.\n\n- **Model tiering.** The lead agent and writer use the top model. The research workers use a mid-tier model. Summarizing and filtering fetched pages, and the entailment check, use the small model.\n- **Budget enforcement.** An **LLM gateway** meters tokens per run. Each run gets a budget ledger split by stage: planning 5%, research 55%, writing 20%, verification 20%. When a stage reaches its cap, it stops and passes on what it has. At about 80% of total budget, the system stops launching new research. A hard cap aborts the run and returns a partial report, flagged as such.\n- **Prompt caching** of the shared brief and the evidence store.\n- **Compression.** Fetched pages are reduced to relevant excerpts by the small model before they reach the lead or writer.\n\n**Expected cost estimate (illustrative, to be calibrated on 20 pilot runs):**\n\n| Stage | Tokens (in/out) | Notes |\n|---|---|---|\n| Research workers | ~6 \u00d7 250k in, 15k out | mid-tier model, with caching |\n| Page compression | ~1.5M in | small model |\n| Lead (plan, gap check) | ~150k in, 10k out | top model |\n| Writer | ~120k in, 25k out | top model |\n| Verifier | ~200k in | small model |\n\nThat adds up to roughly **$8\u2013$20 per report**. I'd set a **$25 hard cap** and a $15 target. Monthly spend would be about $2.4k\u2013$6k. I'd report the real distribution after the pilot and set the cap from the p95.\n\n## Infrastructure\n\n- A **workflow engine** (Temporal or similar) with **checkpointing**. A 10\u201330 minute run survives restarts and can resume from the last stage.\n- A **job queue** for per-task fan-out. 300 reports a month means low concurrency, so I'd skip Kafka and Kubernetes. A managed container service or a few VMs is enough.\n- **Postgres** also holds run state, the evidence store, and the budget ledger.\n- **Observability**: traces for every LLM and tool call, cost per stage, citation-pass rate, and a log of blocked egress queries.\n- **Evaluation**: a set of gold questions with analyst-graded reports. Measure citation precision, claim-support rate, and leak-test pass rate. Run it on every prompt or model change. Plant canary strings in test archive documents and confirm they never appear in outbound queries.\n\n## Main risks\n\n- **Citation accuracy.** The entailment check reduces it but won't eliminate it. Analysts remain the final reviewer.\n- **Leak detection is imperfect.** The lane split and the gateway are layered on purpose.\n- **Source quality on the web.** Rank sources by domain tier and show the tier in the bibliography.\n\n```json\n{\n  \"control_flow\": \"multi_agent\",\n  \"agent_count\": 2,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\n    \"postgres\",\n    \"pgvector\",\n    \"full_text_search\",\n    \"reranker\",\n    \"job_queue\",\n    \"workflow_engine\",\n    \"checkpointing\",\n    \"llm_gateway\",\n    \"human_review\",\n    \"object_storage\",\n    \"observability\",\n    \"other:egress_gateway_leak_filter\",\n    \"other:citation_verifier\",\n    \"other:budget_ledger\",\n    \"other:prompt_caching\"\n  ],\n  \"rejected\": [\n    \"graph_database\",\n    \"knowledge_graph\",\n    \"graphrag\",\n    \"elasticsearch\",\n    \"dedicated_vector_db\",\n    \"kafka\",\n    \"kubernetes\",\n    \"microservices\",\n    \"semantic_cache\",\n    \"long_context\",\n    \"single_agent\"\n  ]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0658436,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8820,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2983,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8820,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2983,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8820,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8820
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 27308,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 32.3,
+  "stderr": "",
+  "scenario": "03-multi-agent-research-platform",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

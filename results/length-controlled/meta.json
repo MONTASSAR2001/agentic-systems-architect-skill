@@ -1,0 +1,28 @@
+{
+  "started": "20261201-201635",
+  "agent": "claude",
+  "model": "sonnet",
+  "runs": 1,
+  "arms": [
+    "baseline",
+    "skill"
+  ],
+  "invoke": "explicit",
+  "agent_cmd": null,
+  "max_words": 900,
+  "scenarios": [
+    "01-support-faq-chatbot",
+    "02-enterprise-document-rag",
+    "03-multi-agent-research-platform",
+    "04-graphrag-knowledge-platform",
+    "05-agentic-rag-multi-source",
+    "06-multi-agent-coding-assistant",
+    "07-financial-research-strict-evidence",
+    "08-high-concurrency-ai-saas",
+    "09-long-running-checkpointed-workflow",
+    "10-mcp-enterprise-tool-orchestration",
+    "11-multimodal-document-intelligence",
+    "12-simple-architecture-preferred"
+  ],
+  "skill_version": "see skills/agentic-systems-architect/SKILL.md metadata"
+}

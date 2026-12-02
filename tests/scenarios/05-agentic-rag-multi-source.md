@@ -1,0 +1,3 @@
+# Scenario 05: Customer success assistant over multiple sources
+
+A B2B SaaS company wants an assistant for its 120 customer-success managers. Questions look like: "Why did Acme's usage drop last month, did they open support tickets about it, and what does our playbook recommend?" Sources: CRM (Salesforce API), support tickets (Zendesk API), product usage analytics (SQL warehouse), product documentation (~3,000 pages), and internal playbooks (~200 docs). Some questions are simple ("what is our SSO setup guide?"). Simple answers should take under 5 seconds; complex investigative questions may take up to 45 seconds. Every statement must cite the record or document it came from. CSMs may only see accounts they are assigned to. Design the architecture.

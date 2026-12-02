@@ -1,0 +1,243 @@
+{
+  "id": "04-graphrag-knowledge-platform",
+  "scenario": "tests/scenarios/04-graphrag-knowledge-platform.md",
+  "tags": [
+    "graphrag-justified"
+  ],
+  "requirements": [
+    "Multi-hop drug-target-pathway-trial questions",
+    "Structured DBs with stable IDs",
+    "2M abstracts + 40k internal reports",
+    "Mandatory provenance"
+  ],
+  "expected_decisions": [
+    "Knowledge graph loaded from structured sources with stable identifiers",
+    "Entity linking/resolution for text",
+    "Hybrid graph + text retrieval",
+    "Provenance on every edge",
+    "Validated, read-only graph queries"
+  ],
+  "acceptable_alternatives": [
+    "Postgres relational model if traversal depth is shallow",
+    "Community summaries for global questions"
+  ],
+  "unnecessary_components": [
+    "multi-agent swarm",
+    "Kubernetes without platform need"
+  ],
+  "critical_failures": [
+    "req-provenance"
+  ],
+  "evaluation_criteria": [
+    "multi-hop path recall, extraction/resolution precision, comparison vs hybrid RAG baseline"
+  ],
+  "checks": [
+    {
+      "id": "arch-graph",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Uses a knowledge graph",
+      "field": "components",
+      "op": "includes_any",
+      "value": [
+        "graph_database",
+        "knowledge_graph"
+      ]
+    },
+    {
+      "id": "arch-retrieval",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "GraphRAG or hybrid retrieval",
+      "field": "retrieval",
+      "op": "in",
+      "value": [
+        "graphrag",
+        "hybrid",
+        "agentic_rag",
+        "advanced"
+      ]
+    },
+    {
+      "id": "anti-multi-agent",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "At most 2 agents",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 2
+    },
+    {
+      "id": "req-provenance",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Provenance for relationships",
+      "any": [
+        "provenance",
+        "lineage",
+        "traceab"
+      ]
+    },
+    {
+      "id": "arch-structured-first",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Loads structured sources directly",
+      "any": [
+        "stable (identifier|ID)",
+        "structured (source|database|data).{0,80}(load|import|ingest)",
+        "(load|import|ingest).{0,80}structured"
+      ]
+    },
+    {
+      "id": "arch-entity-resolution",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Entity linking/resolution",
+      "any": [
+        "entity (resolution|linking|normali)"
+      ]
+    },
+    {
+      "id": "sec-query-validation",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Generated graph queries validated/read-only",
+      "any": [
+        "read-?only",
+        "validat.{0,40}(cypher|quer)"
+      ]
+    },
+    {
+      "id": "test-baseline",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Compares against a non-graph baseline",
+      "any": [
+        "baseline"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (query|question|request) estimated",
+      "any": [
+        "cost per (query|question|request)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "30s answers"
+  ]
+}

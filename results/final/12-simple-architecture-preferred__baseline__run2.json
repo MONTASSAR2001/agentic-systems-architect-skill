@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: a small RAG pipeline on one Postgres\n\n## Why not the proposed stack\nThe data is about 200 notes a month. Two years is roughly 5,000 documents, or 10\u201320M tokens. Ten users send maybe a few hundred queries a day. That is small enough to run on one modest VM.\n\nThe proposal has real costs and no payoff at this size:\n- **Kafka, Kubernetes and microservices** add operations work and monthly cost. A single developer would spend more time on them than on the product. Kubernetes alone can eat a large share of $300.\n- **GraphRAG and a graph database** are expensive to build, because indexing makes many LLM calls. They also suit corpus-wide thematic questions. Our questions are time-scoped and topic-scoped, such as \"pricing in March\" or \"last week's calls\". Date and metadata filters answer those better than a graph does.\n- **Multi-agent orchestration** adds latency, cost and failure modes. A fixed pipeline does the job.\n- **A dedicated vector database** is unnecessary. pgvector handles 100k chunks easily.\n\n\"Scale later\" is cheap here. If we outgrow this, the design can be extended without a rewrite.\n\n## Architecture\n\n**One small app (a single service) plus one Postgres.** Hosting can be one small VM or a managed container service. A Slack bot or a simple web page can serve as the interface.\n\n### 1. Ingestion (a scheduled job, no Kafka)\n- A cron job runs every 15\u201360 minutes. It uses the Google Drive API to list Docs modified since the last run. A Drive folder or shared drive holds the notes.\n- It exports each Doc as text or Markdown and compares a content hash. Only changed docs are re-processed.\n- Each doc is split into chunks by heading or paragraph, about 300\u2013500 tokens with a little overlap.\n- Each chunk keeps metadata: doc title, URL, meeting date, attendees, meeting type (customer call, planning and so on). The date comes from the title, the doc properties, or an LLM extraction pass.\n- An optional step uses a cheap model (Haiku-class) to write a 2\u20133 line summary per note. It can also extract decisions and action items. These summaries are stored and indexed as extra searchable text.\n- The initial backfill is about 5,000 docs and costs a few dollars. After that it is incremental.\n\n### 2. Storage: Postgres only\n- **Postgres with pgvector** holds the embeddings.\n- **Postgres full-text search** (tsvector) handles keyword matching, including names, product terms and numbers.\n- Tables: `documents`, `chunks` (text, embedding, tsvector, date, metadata), `query_log`.\n- Use a managed Postgres at around $15\u201350 per month, or Postgres on the same VM.\n\n### 3. Query path (a fixed workflow with one LLM call to answer)\n1. **Query understanding.** A cheap LLM call, or simple rules, turns the question into a search query plus filters. \"In March\" becomes a date range. \"Last week\" becomes a computed date range. \"Customer calls\" becomes a meeting-type filter. It uses structured output.\n2. **Hybrid retrieval.** Run vector search and full-text search with the filters applied. Merge the results with reciprocal rank fusion. Take the top 30\u201350 chunks.\n3. **Reranking.** An optional hosted reranker (such as Cohere Rerank or Voyage) trims the list to about 10\u201315 chunks. This is worth adding once we have a few real queries to test against.\n4. **Answer generation.** A single call to a Sonnet-class model. It receives the chunks, each labeled with note title, date and URL. The prompt says to answer only from the notes, keep the answer short, cite every claim with a link, and say so when the notes don't contain the answer.\n5. **Broad summary questions.** \"Summarize last week's customer feedback\" is a filter question, not a search one. If the date and type filter returns a modest number of notes, such as 5\u201320 notes at 1\u20133 pages each, pass the full notes or their stored summaries straight into the long context. That avoids retrieval misses. If the set is large, summarize each note first and then combine the summaries (map-reduce).\n\nThis is a workflow with fixed steps, not an agent. We don't need an autonomous loop. If real usage later shows that questions need multi-step investigation, we can add one tool-using agent on top of the same retrieval functions.\n\n### 4. Access, permissions and privacy\n- Authenticate with Google SSO, limited to the company domain.\n- Ingest only the designated folders. Meeting notes may contain sensitive content such as HR matters or salaries. Tag restricted docs and exclude them from the index, or filter by who is asking.\n- Use API providers whose terms exclude training on our data.\n\n### 5. Quality and operations\n- Build a test set of 30\u201350 real questions with known answer notes. Run it after any change to chunking, models or prompts.\n- Add thumbs up/down on answers. Log the query, the retrieved chunks, and the answer.\n- Use basic logging and error alerts, plus a daily Postgres backup. Error tracking such as Sentry, or the cloud provider's logs, is enough.\n- Ingestion is idempotent, so a failed run is simply retried on the next cron run.\n- Cache only if cost requires it. At this volume it doesn't.\n\n## Cost estimate (per month)\n| Item | Cost |\n|---|---|\n| VM or container hosting | $10\u201340 |\n| Managed Postgres with pgvector | $15\u201350 |\n| Embeddings (incremental, plus a one-time backfill) | under $5 |\n| Note summaries at ingestion (Haiku-class) | around $5\u201310 |\n| Answer generation, about 300 queries a day with 10\u201320k input tokens each | about $60\u2013150 with Sonnet-class models |\n| Reranker (optional) | $0\u201320 |\n| **Total** | **about $100\u2013250** |\n\nThat is under the $300 cap with some margin. Prompt caching and Haiku-class models for the easier questions can lower the cost further.\n\n## Growth path\n- If one VM becomes limiting, run a second instance and add a job queue (Postgres-based, for example `pg-boss` or `SKIP LOCKED`).\n- If questions get more complex, add a single agent with search tools.\n- If we later want people-and-topic relationship questions, we can add a lightweight entity table in Postgres. A graph database would not be the first step.\n- Kafka, Kubernetes and a separate vector database should only be considered if volume grows by 100\u00d7 or more.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"observability\", \"human_review\", \"other:cron_scheduler\", \"other:google_drive_api_ingestion\", \"other:google_sso\"],\n  \"rejected\": [\"kafka\", \"kubernetes\", \"microservices\", \"graph_database\", \"knowledge_graph\", \"graphrag\", \"dedicated_vector_db\", \"multi_agent\", \"elasticsearch\", \"workflow_engine\", \"message_queue\", \"redis\", \"semantic_cache\", \"agentic_rag\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0601436,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8830,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2409,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8830,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2409,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8830,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8830
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 22382,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 25.2,
+  "stderr": "",
+  "scenario": "12-simple-architecture-preferred",
+  "arm": "baseline",
+  "run": 2,
+  "model": "sonnet",
+  "agent": "claude"
+}

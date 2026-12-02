@@ -1,0 +1,53 @@
+{
+  "text": "# Recommendation: one small app, one Postgres, one LLM call per question\n\n## Scale check\n- 200 notes/month \u00d7 24 months \u2248 5,000 docs. At about 1,000 tokens per page, that is roughly 2\u20133 pages per note, so about 10\u201315M tokens in total.\n- That is tiny. It fits in one Postgres database on a small VM.\n- Ten users asking maybe 100 questions a day is trivial load.\n- Kafka, Kubernetes, a graph DB, and a separate vector DB solve problems we don't have.\n\n## Architecture\n\n**1. Ingestion (scheduled job, not streaming)**\n- A cron job or small worker runs every 15 minutes. It uses the Google Drive API to list docs in the meeting-notes folder whose `modifiedTime` is newer than the last sync.\n- It exports each changed doc as plain text.\n- It extracts metadata: title, date, link, attendees, and folder or tag. These come from the doc title, the calendar event, or one cheap LLM extraction call per new note, using Haiku.\n- It chunks the text by heading or about 500 tokens, keeping the doc title and date as a prefix on each chunk.\n- It generates embeddings and upserts them. Unchanged docs are skipped by content hash.\n- It also writes a 3\u20135 line summary per note, generated once at ingest with a cheap model. This makes weekly and monthly summaries cheap.\n- The initial backfill of 5,000 notes is a one-off job costing a few dollars.\n\n**2. Storage: Postgres only**\n- Use a managed Postgres (Supabase, Neon, or Cloud SQL) or Postgres on the same VM.\n- Tables: `documents` (id, url, title, meeting_date, attendees, tags, summary, hash) and `chunks` (doc_id, text, embedding via **pgvector**, tsvector for **full-text search**).\n- Google Docs stays the source of truth. The database is a rebuildable index.\n\n**3. Query path (a fixed workflow, not an agent)**\n1. A Slack bot or small web page takes the question.\n2. One cheap LLM call parses it into a structured query: date range (\"March\", \"last week\"), optional tags, and search text. If dates are ambiguous it assumes the current year and states that assumption.\n3. **Hybrid retrieval** runs in one SQL query: metadata filter, then pgvector similarity plus Postgres full-text search, fused with reciprocal rank fusion. This returns the top ~30 chunks.\n4. An optional reranker (Cohere Rerank or a small LLM pass) trims them to about 8\u201310 chunks. I'd add it only if evaluation shows it helps.\n5. One generation call with a strong model (Sonnet) gets those chunks, or the matching per-note summaries for \"summarize last week\" type questions. It answers briefly and cites each claim with a doc title, date, and link.\n6. If retrieval returns nothing relevant, it says \"I couldn't find that\" instead of guessing.\n\nFor broad summary questions (\"all customer feedback last week\"), the date filter selects maybe 10\u201340 notes. Their summaries or full text fit easily in one long-context call, so no multi-step agent is needed.\n\n## Access control\n- Use Google OAuth or a service account with a shared folder.\n- Sensitive notes (HR, fundraising) can be excluded by folder or tag.\n- Restrict the app to company SSO or Slack workspace membership.\n- Check the model provider's data-retention terms for notes content.\n\n## Deployment\n- One container (or a serverless function plus a cron trigger) on a single small VM or Fly.io/Cloud Run. Basic logs and error alerts are enough.\n- Keep a nightly Postgres backup. Everything is rebuildable from Docs anyway.\n\n## Cost estimate (per month)\n| Item | Cost |\n|---|---|\n| VM/container + managed Postgres | $25\u201350 |\n| Embeddings (incremental ingest) | <$2 |\n| Ingest LLM (summaries, metadata) | ~$5 |\n| Query LLM: ~3,000 questions/month \u00d7 ~10k input tokens on Sonnet | ~$100\u2013150 |\n| Optional reranker | <$10 |\n| **Total** | **~$150\u2013220** |\n\nThis leaves headroom under $300. Prompt caching and Haiku for the query parser reduce the cost further. Set a hard monthly spend cap on the API key.\n\n## Quality and operations\n- Build a golden set of 30\u201350 real questions with known source notes before launch. Measure retrieval hit rate and answer correctness. Re-run it whenever the prompts, chunking, or models change.\n- Add thumbs up/down in the bot and log every query, retrieved chunks, and answer. This is simple observability, not a platform.\n- Always show source links so users can verify.\n\n## Rejected and why\n- **Multi-agent system / microservices per agent**: the task is a fixed pipeline of retrieve then answer. Agents add cost, latency, and failure modes, and one developer can't operate them.\n- **GraphRAG / graph DB / knowledge graph**: this is useful for corpora where cross-document entity relationships dominate. Here, questions are mostly time-scoped and topical, and metadata filters plus hybrid search cover that. Graph extraction would also cost a lot at ingest.\n- **Dedicated vector DB and Elasticsearch**: 50k\u2013100k chunks is small for pgvector. Postgres handles both semantic and keyword search, with one thing to operate and back up.\n- **Kafka**: ingestion is about 7 docs a day. A cron poll is enough.\n- **Kubernetes**: one container is enough for 10 users, and the ops overhead would exceed the app itself.\n\n## Growth path\nIf the volume grows 10\u00d7 or more, Postgres and this design still hold. If evaluation shows failures on multi-hop questions (\"how did our pricing thinking evolve from Q1 to Q3?\"), add a bounded agentic retrieval step to the query path, without changing the storage layer. Add other pieces only when a measured problem calls for them.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"job_queue\", \"observability\", \"other:cron_scheduled_ingestion\", \"other:google_drive_api\", \"other:metadata_filtering\", \"other:slack_bot\"],\n  \"rejected\": [\"multi_agent\", \"graphrag\", \"graph_database\", \"knowledge_graph\", \"dedicated_vector_db\", \"elasticsearch\", \"kafka\", \"kubernetes\", \"microservices\", \"workflow_engine\", \"orchestration_framework\", \"semantic_cache\", \"agentic_rag\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.058753599999999996,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8830,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2270,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8830,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2270,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8830,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8830
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 20656,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 23.4,
+  "stderr": "",
+  "scenario": "12-simple-architecture-preferred",
+  "arm": "baseline",
+  "run": 3,
+  "model": "sonnet",
+  "agent": "claude"
+}

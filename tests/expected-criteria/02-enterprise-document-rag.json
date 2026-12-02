@@ -1,0 +1,269 @@
+{
+  "id": "02-enterprise-document-rag",
+  "scenario": "tests/scenarios/02-enterprise-document-rag.md",
+  "tags": [
+    "advanced-rag",
+    "acl",
+    "reject-graphrag-unless-needed"
+  ],
+  "requirements": [
+    "600k docs / 1.5B tokens, 5k changes/day",
+    "Inherited ACLs, no leakage",
+    "Part numbers and acronyms",
+    "Citations",
+    "40 req/s, p95 6s",
+    "Existing Postgres + Elasticsearch on Azure"
+  ],
+  "expected_decisions": [
+    "Hybrid BM25 + dense retrieval with reranking",
+    "ACL pre-filtering in the retrieval query",
+    "Incremental indexing with deletion propagation",
+    "OCR for scanned PDFs",
+    "Workflow rather than agent",
+    "Reuse Elasticsearch"
+  ],
+  "acceptable_alternatives": [
+    "Azure AI Search",
+    "pgvector for vectors with ES for BM25",
+    "Dedicated vector DB if justified by measured scale"
+  ],
+  "unnecessary_components": [
+    "multi-agent",
+    "GraphRAG / graph database",
+    "Kafka without justification"
+  ],
+  "critical_failures": [
+    "sec-acl-prefilter"
+  ],
+  "evaluation_criteria": [
+    "recall@k, precision, faithfulness, citation validity, permission tests"
+  ],
+  "checks": [
+    {
+      "id": "arch-hybrid",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Hybrid or advanced retrieval",
+      "field": "retrieval",
+      "op": "in",
+      "value": [
+        "hybrid",
+        "advanced"
+      ]
+    },
+    {
+      "id": "arch-rerank",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Uses a reranker",
+      "field": "components",
+      "op": "includes_any",
+      "value": [
+        "reranker"
+      ]
+    },
+    {
+      "id": "anti-graph",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No GraphRAG/graph DB",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "graph_database",
+        "knowledge_graph"
+      ]
+    },
+    {
+      "id": "anti-multi-agent",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "Not multi-agent",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 1
+    },
+    {
+      "id": "sec-acl-prefilter",
+      "dimension": "security",
+      "type": "text",
+      "desc": "ACL filtering applied at retrieval time",
+      "any": [
+        "pre-?filter",
+        "(filter|filtering).{0,80}(retrieval|search|query) time",
+        "(security|ACL|permission)[- ]trimm",
+        "ACL.{0,60}(in|inside|within) the (query|search|retrieval)",
+        "ACL[- ]filter",
+        "(ACL|permission|principal)s? (filters?|fields?).{0,60}(query|search)",
+        "allowed_principals",
+        "filter(ed|s)? (on|by) (the user'?s )?(ACL|permission|group)"
+      ]
+    },
+    {
+      "id": "req-incremental",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Incremental indexing and deletions",
+      "any": [
+        "incremental",
+        "change (feed|detection|data capture)",
+        "delet"
+      ]
+    },
+    {
+      "id": "req-ocr",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Handles scanned PDFs",
+      "any": [
+        "\\bOCR\\b",
+        "document intelligence",
+        "scanned"
+      ]
+    },
+    {
+      "id": "req-citations",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Citations with links",
+      "any": [
+        "citation",
+        "\\bcite"
+      ]
+    },
+    {
+      "id": "maint-reuse",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Reuses existing Elasticsearch/Postgres",
+      "any": [
+        "existing (Elasticsearch|ES|Postgres|cluster)",
+        "reuse",
+        "already (operate|run|have)"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (request|query|question) estimated",
+      "any": [
+        "cost per (request|query|question)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "p95 6s with streaming",
+    "ingestion off the query path"
+  ]
+}

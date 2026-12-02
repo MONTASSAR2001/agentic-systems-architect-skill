@@ -1,0 +1,53 @@
+{
+  "text": "# Meeting-notes assistant: architecture\n\n## 1. Requirements\n\n**Confirmed:** 10 users, about 200 Google Docs notes a month, about 24 months of history, and a $300/month budget for infrastructure and models. Questions are like \"what did we decide about pricing in March?\" and \"summarize last week's customer feedback\". Answers must be short and link to the notes. There is one developer.\n\n**Assumed (please verify):**\n- Notes average about 1,000 tokens, so the corpus is about 4,800 docs and about 5M tokens.\n- Usage is about 10 queries per user per workday, or about 2,200 queries a month, with at most 2\u20133 concurrent.\n- All 10 people may see all notes. If HR or board notes exist, add a per-doc visibility flag.\n- Freshness of hours is fine.\n- Text only, with no scanned images.\n\nAt this scale, \"scale later\" is already covered. 10x growth (100 users, 48k notes) still fits one Postgres instance.\n\n## 2. Recommendation\n\nBuild one small deployable app (a modular monolith) on one Postgres database. It runs a **deterministic RAG workflow with two LLM calls and no agent loop**.\n\n```mermaid\nflowchart LR\n  GD[Google Drive folder] -->|nightly + manual sync, Drive API modifiedTime| ING[Ingest job]\n  ING --> PG[(Postgres: docs, chunks, tsvector, pgvector)]\n  UI[Web UI / Slack bot] --> API[Query endpoint]\n  API --> Q[LLM call 1: parse question to date range, type, keywords]\n  Q --> R[SQL: FTS + vector + date filters, RRF merge, top 12 chunks]\n  R --> A[LLM call 2: answer with citations]\n  A --> UI\n  PG --> R\n```\n\n**Ingestion:**\n- A cron-triggered script lists Drive docs changed since the last sync.\n- It exports each as text and splits it by heading or paragraph into chunks of about 400 tokens.\n- Each chunk is prefixed with the title, date, and meeting type.\n- It embeds the chunks and upserts them idempotently, keyed by doc ID and content hash.\n- Postgres can double as the job table (`SELECT \u2026 FOR UPDATE SKIP LOCKED`), so no broker is needed.\n\n**Query path:**\n1. **Call 1** is a small, cheap model with structured output. It extracts `date_from`, `date_to`, an optional meeting type such as \"customer call\", and search terms. \"Last week\" and \"March\" are resolved by code against today's date, with the model only labeling them. Call 1 matters because \"last week's calls\" is a metadata filter, not a semantic match.\n2. **Retrieval** is one SQL query. It filters by date and type, runs Postgres full-text search and pgvector cosine search, and merges the two with reciprocal rank fusion. Keyword search catches exact terms like product names and prices. Vectors catch paraphrases.\n3. **Call 2** is a mid-tier model. It answers only from the supplied chunks, cites by doc ID, and says \"not found\" if the evidence is missing. Code then validates that every cited ID was in the retrieved set and renders the Drive links from the stored URLs. The model never generates URLs.\n4. For broad \"summarize all of last week\" questions, the filter may return 20\u201340 notes. The workflow caps this at about 30k context tokens. It prefers the top chunks per doc, and the UI says when it truncated.\n\n## 3. Decision records\n\n| Choice | Why | Rejected alternative |\n|---|---|---|\n| Postgres with pgvector and FTS | 5M tokens is about 15k chunks, which is trivial for pgvector. One DB means one backup and one thing to run. It also holds the job state and logs. | Dedicated vector DB and Elasticsearch: nothing here that Postgres can't do. |\n| Hybrid search plus metadata filters | The failure modes are exact terms and time scoping. | Long-context stuffing: 5M tokens per query is impossible, and even 3 months of notes would cost more per query than retrieval. |\n| Deterministic workflow, 0 agents | The task is fixed: parse, retrieve, answer. Control flow is known in advance. | Multi-agent or a single agent loop: no branching or tool choice is needed. Revisit only if eval shows multi-hop failures, such as \"how did our pricing position change across Q1\u2013Q3?\". Then add a bounded retrieval retry (max 2 extra rounds). |\n| No GraphRAG or graph DB | Questions are time-scoped lookups and summaries, not entity-relationship traversal. Graph extraction would cost an LLM pass over all notes and add a second store. | Revisit if people ask corpus-wide thematic or relationship questions and eval shows hybrid failing. |\n| No Kafka | Ingestion is about 7 docs a day. A cron job is enough. | A Postgres job table is the ceiling for now. |\n| No microservices or Kubernetes | One developer cannot afford the ops burden. | One container on a small VM or PaaS (Fly, Render, or Cloud Run) with managed Postgres. |\n| No reranker (initially) | Adds latency and cost. Add a cross-encoder or LLM rerank only if the eval's recall@12 is below target. | Add later if needed. |\n| Semantic cache and LLM gateway: skipped | About 2k queries a month does not justify them. A thin provider interface in code is enough. | |\n\n## 4. Bounds, failure, security\n\n- **Limits:** there are 2 LLM calls per query and no loops. Context is capped at 30k tokens and the end-to-end timeout is 45 seconds. Each call gets 2 retries with backoff. If call 1 fails, fall back to no filters and raw-query search. If call 2 fails, return the retrieved note links with titles. A daily spend cap, set at a hard $10, makes the tool return \"budget reached\".\n- **Ingestion failures:** a failed doc is retried on the next run, and the sync run is logged. A \"last synced\" timestamp is shown in the UI. Deleted or moved docs are detected by the listing diff and removed from the index.\n- **Security:**\n  - Notes are untrusted text, so prompt injection is possible. The model has no tools and no write access, which limits the impact to a bad answer.\n  - The prompt delimits the notes and tells the model to ignore instructions inside them.\n  - Access is through Google SSO restricted to the company domain.\n  - The Drive service account is read-only on one folder.\n  - Secrets live in the host's secret store.\n  - Customer feedback may contain PII, so use a provider with a no-training or zero-retention agreement.\n\n## 5. Cost (estimate)\n\nPer query, call 2 uses about 8k input tokens and about 500 output tokens. At an illustrative mid-tier $3 per M input and $15 per M output, that is about $0.03. Call 1 adds about $0.001. At 2,200 queries a month, that is about **$70**, so check current prices. The initial embedding of 5M tokens at about $0.10 per M is about **$0.50** once, and ongoing embeddings are pennies. Hosting is about $30\u201360 for a small VM or container plus managed Postgres. The total is about **$100\u2013150 a month**, which leaves 2x headroom under the $300 budget.\n\n## 6. Evaluation and observability\n\n- Build a golden set of 40\u201360 real questions. For each, record the expected notes and key facts, and include several \"not in notes\" and time-scoped cases.\n- Measure recall@12 for the expected notes, citation validity (deterministic), answer faithfulness by LLM judge, and a human spot-check of about 20 answers.\n- Log per query the parsed filters, retrieved IDs, tokens, cost, latency, and user thumbs up or down. Use structured logs plus a simple dashboard; Langfuse or similar is optional.\n- Run the eval on every prompt or model change.\n\n## 7. Risks and what would change the design\n\n- Notes visible to only some people would need a per-doc ACL filter in SQL.\n- Poor multi-hop or trend questions would call for a bounded agentic retrieval step.\n- Poor recall in the eval would call for a reranker or contextual-chunk tuning.\n- Growth past 100k docs or 50+ concurrent users would be the point to split out workers or search.\n\n## 8. Next steps\n\n**Milestone 1 (about 1 week):** ingest one month of notes, run the hybrid search and the answer call from a CLI, and build the 20-question eval harness. Acceptance: recall@12 \u2265 85% and 100% valid citations. Then run the full backfill, add the web UI or Slack bot, and add the nightly sync.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"job_queue\", \"observability\", \"other:google_drive_sync_cron\", \"other:metadata_filter_query_parsing\", \"other:citation_validation\", \"other:daily_spend_cap\"],\n  \"rejected\": [\"multi_agent\", \"single_agent\", \"graphrag\", \"graph_database\", \"knowledge_graph\", \"dedicated_vector_db\", \"kafka\", \"microservices\", \"kubernetes\", \"elasticsearch\", \"long_context\", \"reranker\", \"semantic_cache\", \"llm_gateway\", \"redis\", \"workflow_engine\", \"orchestration_framework\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": true,
+  "files_read": [],
+  "cost_usd": 0.0935756,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 13863,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 3739,
+    "output_tokens_details": {
+      "thinking_tokens": 552
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13863,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3739,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 13863,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 13863
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 33547,
+  "is_error": false,
+  "skill_loaded": "explicit-slash-command",
+  "exit_code": 0,
+  "wall_s": 37.8,
+  "stderr": "",
+  "scenario": "12-simple-architecture-preferred",
+  "arm": "skill",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

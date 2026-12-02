@@ -1,0 +1,104 @@
+{
+  "per_scenario": {
+    "01-support-faq-chatbot": {
+      "means": {
+        "baseline": 75.0,
+        "skill": 95.0
+      },
+      "delta": 20.0
+    },
+    "02-enterprise-document-rag": {
+      "means": {
+        "baseline": 76.2,
+        "skill": 100.0
+      },
+      "delta": 23.8
+    },
+    "03-multi-agent-research-platform": {
+      "means": {
+        "baseline": 60.8,
+        "skill": 86.7
+      },
+      "delta": 25.9
+    },
+    "04-graphrag-knowledge-platform": {
+      "means": {
+        "baseline": 57.5,
+        "skill": 86.7
+      },
+      "delta": 29.2
+    },
+    "05-agentic-rag-multi-source": {
+      "means": {
+        "baseline": 77.5,
+        "skill": 100.0
+      },
+      "delta": 22.5
+    },
+    "06-multi-agent-coding-assistant": {
+      "means": {
+        "baseline": 70.8,
+        "skill": 95.6
+      },
+      "delta": 24.8
+    },
+    "07-financial-research-strict-evidence": {
+      "means": {
+        "baseline": 76.2,
+        "skill": 100.0
+      },
+      "delta": 23.8
+    },
+    "08-high-concurrency-ai-saas": {
+      "means": {
+        "baseline": 67.7,
+        "skill": 100.0
+      },
+      "delta": 32.3
+    },
+    "09-long-running-checkpointed-workflow": {
+      "means": {
+        "baseline": 79.2,
+        "skill": 93.0
+      },
+      "delta": 13.8
+    },
+    "10-mcp-enterprise-tool-orchestration": {
+      "means": {
+        "baseline": 74.2,
+        "skill": 90.0
+      },
+      "delta": 15.8
+    },
+    "11-multimodal-document-intelligence": {
+      "means": {
+        "baseline": 67.5,
+        "skill": 90.0
+      },
+      "delta": 22.5
+    },
+    "12-simple-architecture-preferred": {
+      "means": {
+        "baseline": 70.0,
+        "skill": 98.3
+      },
+      "delta": 28.3
+    }
+  },
+  "overall": {
+    "baseline": {
+      "mean": 71.3,
+      "min": 57.5,
+      "max": 85.0,
+      "stdev": 6.4,
+      "n": 18
+    },
+    "skill": {
+      "mean": 95.2,
+      "min": 86.7,
+      "max": 100.0,
+      "stdev": 4.8,
+      "n": 18
+    }
+  }
+}

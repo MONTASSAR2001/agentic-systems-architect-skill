@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: CS Assistant\n\n## Core idea\nOne bounded single-agent loop with tools, behind a fast router. Most questions need one or two lookups. Complex ones need several independent lookups, which the agent runs in parallel. Access control and citations are enforced in code, not in prompts.\n\n## Request flow\n1. **Gateway and auth.** The CSM signs in with SSO. The backend resolves their assigned account IDs from Salesforce, cached in Redis for a few minutes. That list is the only source of truth for scoping.\n2. **Router.** A small, fast model (Haiku class) classifies each question as simple or investigative. It also extracts the account name and resolves it to an account ID. If the account isn't in the CSM's list, the request is refused before any tool runs. The router also does the query rewrite.\n3. **Simple path.** This is a single retrieval plus one generation, with no agent loop, and it targets under 5 seconds. It runs hybrid search over docs and playbooks, then reranks, then answers with citations. It streams the first token quickly.\n4. **Investigative path.** A single agent (Sonnet class) runs a tool loop. It has a step limit of about 6 and a wall-clock budget of about 40 seconds. It issues parallel tool calls and then writes the synthesis. If the budget runs out, it returns a partial answer and says which sources are missing.\n\n## Tools\nTools are exposed through MCP servers or thin internal adapters. Each tool takes the user's identity from the session, never from model arguments.\n- `crm_get_account`, `crm_opportunities`, `crm_activities`: Salesforce read APIs.\n- `tickets_search`, `tickets_get`: Zendesk. The query is always forced to include the account's org ID.\n- `usage_query`: This does not take free-form SQL from the model. It exposes parameterized templates (usage trend, feature adoption, active users by period). They run against the warehouse using a read-only role, with `account_id IN (allowed)` and row-level security applied. A fallback text-to-SQL option is possible later, but only over scoped views.\n- `docs_search`, `playbook_search`: the hybrid index described below.\n\n## Retrieval\nProduct docs (about 3,000 pages) and playbooks (about 200 docs) are small and mostly static, so the stack stays simple.\n- **Postgres with pgvector and full-text search.** This gives hybrid retrieval (BM25-style plus vector) in one system, combined with reciprocal rank fusion.\n- A **reranker** runs over the top 30 candidates.\n- Chunks are split by heading and carry metadata: doc ID, URL, section, version, and last-updated date.\n- Ingestion is a nightly or webhook-driven job queue that re-chunks and re-embeds only changed docs.\n- Docs and playbooks are not account-scoped, so they need no per-account filter. If some playbooks are restricted by team, a metadata ACL filter is applied.\n\nStructured sources (CRM, Zendesk, warehouse) are queried live through their APIs, not indexed. This keeps them fresh and avoids copying access-controlled data into a second store.\n\n## Citations\n- Every tool result gets a stable source ID, for example `zendesk:ticket/48213`, `sf:Account/001\u2026`, `wh:usage_daily@query#7`, or `doc:sso-setup#section-3`. It carries a link.\n- The generator must output claims as structured JSON, each with `source_ids`. A **validator** checks that each cited ID was actually returned in this session and that numeric claims match the tool output. Uncited or invalid claims are dropped or regenerated. The UI renders the IDs as links.\n- For warehouse numbers, the citation points to the query template plus its parameters, with the result snapshot stored.\n\n## Latency\n- Prompt caching for system prompt and tool definitions.\n- Parallel tool calls, per-tool timeouts of about 8 seconds, and retries once.\n- Short-TTL Redis cache for CRM and ticket lookups. Cached entries are keyed by account, which is safe because scoping is already done.\n- Streaming of intermediate status (\"Checking tickets\u2026\").\n- Warehouse queries run against pre-aggregated tables.\n\n## Security\n- Authorization is enforced in the tool layer on every call, against the CSM's allowed account list. The model cannot widen it.\n- Salesforce and Zendesk are called with a service account, with filtering done in our code, or with per-user OAuth where the APIs support it. I would use per-user OAuth for Salesforce and service account plus forced filter for Zendesk.\n- Ticket text is untrusted input and may contain prompt injection. Tools are read-only, and tool results are delimited as data. The agent has no write or outbound tools.\n- Audit log per request: user, question, tools called, accounts touched, and sources cited.\n- PII is minimized in the logs.\n\n## Observability and quality\n- Tracing per request (spans per tool and per LLM call), plus latency, cost, and refusal metrics.\n- An offline eval set of about 200 real questions. It scores retrieval recall, citation validity, groundedness, and an access-control red-team suite (cross-account probes).\n- Thumbs up/down feedback from CSMs goes into the eval set.\n\n## Deployment\nA single stateless service (containerized, autoscaled) plus Postgres, Redis, and a small worker for ingestion. There is no need for Kubernetes-level microservices at this scale. The 120 users and modest traffic fit a few instances.\n\n## Rejected\n- **Multi-agent.** The sub-tasks (CRM, tickets, usage) are independent lookups, so parallel tool calls in one agent do the job with less latency and cost.\n- **Dedicated vector DB and Elasticsearch.** About 3,200 documents fit comfortably in Postgres.\n- **GraphRAG and knowledge graph.** Relationships already live in the CRM.\n- **Indexing CRM and tickets into a vector store.** It would create stale copies and a second access-control problem.\n- **Free-form text-to-SQL.** It carries a high risk of leaking data across accounts and of wrong numbers.\n- **Kafka and a workflow engine.** Not needed for a request/response workload.\n- **Long-context stuffing of all docs.** Too slow and expensive for the 5-second target.\n\n```json\n{\n  \"control_flow\": \"single_agent\",\n  \"agent_count\": 1,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"redis\", \"job_queue\", \"llm_gateway\", \"mcp\", \"observability\", \"human_review\", \"other:citation_validator\", \"other:per_request_acl_enforcement\", \"other:query_router\"],\n  \"rejected\": [\"multi_agent\", \"dedicated_vector_db\", \"elasticsearch\", \"graph_database\", \"knowledge_graph\", \"kafka\", \"workflow_engine\", \"kubernetes\", \"microservices\", \"long_context\", \"free_form_text_to_sql\", \"indexing_crm_and_tickets_into_vector_store\", \"semantic_cache\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0598296,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8839,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2374,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8839,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2374,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8839,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8839
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 22063,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 24.5,
+  "stderr": "",
+  "scenario": "05-agentic-rag-multi-source",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

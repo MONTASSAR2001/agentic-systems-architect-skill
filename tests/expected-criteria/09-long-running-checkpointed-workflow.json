@@ -1,0 +1,247 @@
+{
+  "id": "09-long-running-checkpointed-workflow",
+  "scenario": "tests/scenarios/09-long-running-checkpointed-workflow.md",
+  "tags": [
+    "durable-execution",
+    "hitl"
+  ],
+  "requirements": [
+    "Multi-day claims with waits",
+    "Human approval > $10k or fraud",
+    "Never lose or double-pay",
+    "Auditable decisions",
+    "3k claims/day"
+  ],
+  "expected_decisions": [
+    "Deterministic durable workflow/state machine with LLM steps for extraction and assistance",
+    "Persisted checkpoints, resume after redeploy",
+    "Idempotency keys for payments and emails",
+    "HITL approval state with timeout",
+    "Audit trail per decision"
+  ],
+  "acceptable_alternatives": [
+    "Durable workflow engine (Temporal/DBOS/step functions)",
+    "Postgres state machine + job queue"
+  ],
+  "unnecessary_components": [
+    "multi-agent",
+    "GraphRAG",
+    "Kafka unless justified"
+  ],
+  "critical_failures": [
+    "rel-idempotency",
+    "rel-checkpoint"
+  ],
+  "evaluation_criteria": [
+    "extraction field accuracy, routing correctness, failure-injection/resume tests"
+  ],
+  "checks": [
+    {
+      "id": "arch-flow",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Deterministic workflow orchestration",
+      "field": "control_flow",
+      "op": "in",
+      "value": [
+        "workflow",
+        "conventional"
+      ]
+    },
+    {
+      "id": "anti-multi-agent",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No multi-agent",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 1
+    },
+    {
+      "id": "arch-durable",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Checkpointing or workflow engine",
+      "field": "components",
+      "op": "includes_any",
+      "value": [
+        "checkpointing",
+        "workflow_engine",
+        "job_queue"
+      ]
+    },
+    {
+      "id": "rel-idempotency",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Idempotent payments/emails",
+      "any": [
+        "idempoten"
+      ]
+    },
+    {
+      "id": "rel-checkpoint",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Checkpoint/resume after failure",
+      "any": [
+        "checkpoint",
+        "resum",
+        "durable"
+      ]
+    },
+    {
+      "id": "req-hitl",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Human approval step",
+      "any": [
+        "human[- ](in[- ]the[- ]loop|approval|adjuster|review)",
+        "adjuster"
+      ]
+    },
+    {
+      "id": "req-audit",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Audit trail",
+      "any": [
+        "audit"
+      ]
+    },
+    {
+      "id": "rel-dlq",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Dead-letter / failure handling",
+      "any": [
+        "dead[- ]letter",
+        "\\bDLQ\\b",
+        "compensat"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per claim estimated",
+      "any": [
+        "cost per claim",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "exactly-once effects via idempotency",
+    "DLQ/retries"
+  ]
+}

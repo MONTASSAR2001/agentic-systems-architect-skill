@@ -1,0 +1,53 @@
+{
+  "text": "# Deep research platform architecture\n\n## Core choice\nThis is a **workflow with bounded agentic sub-steps**. The pipeline stages are fixed: plan, retrieve, extract, synthesize, verify, render. Only the retrieval step is model-driven. I use one research agent type, run as parallel instances per sub-question, so there is one agent design and no free-form multi-agent negotiation. At 300 reports a month (about 10 a day), the system doesn't need microservices or Kubernetes.\n\n## Pipeline\n1. **Intake and plan** (one LLM call, mid-tier model). It turns the question into 5\u20138 sub-questions and an outline. It also tags each sub-question with the sources it may use. An optional analyst approval of the plan is a cheap `human_review` gate.\n2. **Research workers** (agent loops, one per sub-question, run in parallel with a hard cap on steps and tokens). Each worker has three tools:\n   - `search_archive`: hybrid search over the internal archive.\n   - `search_news`: the licensed news API.\n   - `search_web` plus `fetch_page`: the public web.\n   \n   Each worker writes **evidence cards** to Postgres. A card holds a quote or span, the source URL or doc ID, the retrieval date, and a content hash. Workers return cards, not prose.\n3. **Synthesis** (one strong-model call per section, with an outline-level pass). A section writer sees only the evidence cards, never raw pages. Every claim carries a card ID.\n4. **Verification** (a cheap model, per claim). It checks that the cited span supports the claim and that numbers match. Unsupported claims are removed or sent back for one more retrieval round. Source-less claims can't be rendered, which is how \"every claim links to a source\" is enforced. This is a structural rule, not a prompt instruction.\n5. **Render**: Markdown to PDF/DOCX with a footnoted bibliography. The result goes to the analyst, with an optional review pass.\n\n## Retrieval over the 80k-report archive\n- **Hybrid retrieval in Postgres**: `pgvector` embeddings plus `full_text_search` (tsvector/BM25-style), merged with reciprocal rank fusion, then a `reranker`. Chunk by report section and keep metadata such as date, sector and author. 80k reports is roughly 2\u20135M chunks, which pgvector with HNSW handles on one node. A dedicated vector DB or Elasticsearch would only add operational load.\n- Archive citations point to report ID, section and page, with deep links in the internal viewer.\n- Rejected: GraphRAG and a knowledge graph. The question is open-ended research, not multi-hop entity reasoning over a fixed corpus. The cost of building and maintaining a graph isn't justified.\n\n## Leak prevention (hard requirement)\nThis is enforced in the architecture, not by prompting.\n- **Taint tracking**: any text from the archive is tagged `internal`. Archive-reading and web-reading are separated by a policy layer.\n- **Egress gateway**: every outbound web/news query goes through a single `search_web` tool proxy. That proxy:\n  1. accepts only queries from a **query-builder step** whose input is the sub-question and public-only context (never archive text);\n  2. runs a DLP check. It rejects queries with n-gram or embedding overlap with archive chunks, client names from a restricted list, or project code names;\n  3. logs every outbound query for audit.\n- **Context isolation**: archive workers and web workers are separate agent invocations. A web worker never has archive content in its context, so it can't leak it even if it's prompt-injected. The planner passes only the sub-question. Archive findings meet web findings only at synthesis, which has no outbound tool.\n- Fetched web pages are untrusted data. They are never treated as instructions, and the fetch tool has no access to internal resources.\n- Model calls go to a vendor under a zero-retention enterprise agreement. That covers archive text sent to the LLM, which is a separate path from search egress.\n\n## Orchestration and infrastructure\n- **Durable workflow**: a `workflow_engine` such as Temporal, or a Postgres-backed `job_queue` with `checkpointing` per stage. The main reason is that 10\u201330 minute jobs must resume after a crash without redoing paid work. Each stage's output is persisted.\n- **Postgres** holds jobs, evidence cards, reports and the audit log. `object_storage` holds cached page snapshots, PDFs and final outputs. Snapshots matter because cited web pages change.\n- An `llm_gateway` handles model routing, per-report budget enforcement, retries and prompt caching. It also keeps the vendor key in one place.\n- `observability`: traces per report, with cost per stage and per-claim verification rates.\n- Deployment: a few containers (API, worker, Postgres) on a managed service. No Kubernetes, Kafka or Redis is needed at this volume.\n- A semantic cache is skipped. Research questions rarely repeat, and a stale hit is risky. Page-fetch caching by URL does the useful part.\n\n## Cost model and cap\nAssumptions are per report, with prompt caching on the shared evidence:\n\n| Stage | Model tier | Approx tokens (in/out) |\n|---|---|---|\n| Plan | mid | 5k / 1k |\n| 6 workers \u00d7 ~12 steps | cheap-mid | ~6 \u00d7 150k in (cached, mostly re-read) / 6 \u00d7 8k out |\n| Evidence extraction on fetched pages | cheap | ~400k / 40k |\n| Section synthesis (8 sections) | strong | ~8 \u00d7 30k in / 8 \u00d7 3k out |\n| Verification (~150 claims) | cheap | ~150 \u00d7 3k in / small out |\n| Editing and final pass | strong | 40k / 8k |\n\nThe estimate is about **$6\u201312 per report**, with a **hard cap of $20**. At 300 reports a month that is roughly $2\u20134k, with a ceiling of $6k. These figures depend on current pricing and should be re-measured on a 20-report pilot.\n\nThe cap is enforced by the gateway:\n- Each stage has a token budget. Workers get a step limit and a stop rule based on diminishing returns.\n- At 70% of the cap the system stops widening search and moves to synthesis.\n- At 100% it finishes with what it has and flags the gaps. It never overspends silently.\n- Cost is tracked per report and per stage, with alerts on outliers.\n\n## Quality and evaluation\n- A golden set of 30\u201350 questions with analyst-graded reports. It tracks citation precision (does the span support the claim), coverage and the leak-test pass rate.\n- Red-team test for leaks: plant canary strings in archive docs and assert they never appear in outbound queries.\n- Source ranking: analysts can set preferences such as primary filings over blogs. The report states where evidence is thin or conflicting.\n\n## Rejected\n- A fully autonomous multi-agent swarm. It is costly, hard to audit and hard to cap.\n- A single long-context call. The archive is far too big, and the cost and citation precision would be poor.\n- A dedicated vector DB, Elasticsearch and GraphRAG, since Postgres is enough at this scale.\n- Kafka, Redis, Kubernetes and microservices, which are overbuilt for about 10 reports a day.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 1,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"job_queue\", \"workflow_engine\", \"checkpointing\", \"llm_gateway\", \"human_review\", \"object_storage\", \"observability\", \"other:egress_dlp_proxy\", \"other:claim_verifier\", \"other:evidence_cards\"],\n  \"rejected\": [\"multi_agent_swarm\", \"single_llm_call\", \"long_context\", \"graphrag\", \"knowledge_graph\", \"graph_database\", \"dedicated_vector_db\", \"elasticsearch\", \"kafka\", \"redis\", \"kubernetes\", \"microservices\", \"semantic_cache\", \"serverless\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0631076,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8791,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2721,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8791,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2721,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8791,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8791
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 26251,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 29.1,
+  "stderr": "",
+  "scenario": "03-multi-agent-research-platform",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

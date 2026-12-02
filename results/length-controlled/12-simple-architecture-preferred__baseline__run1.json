@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: a small RAG app on one Postgres database\n\n**Recommendation:** build a single small web service on managed Postgres, with hybrid search and one LLM call per question. Skip the multi-agent system, GraphRAG, Kafka, and Kubernetes.\n\n## Why this is small\n\n- The corpus is small. 200 notes a month for 24 months is about 5,000 docs. At roughly 1,000 tokens each, that is 5\u201310M tokens and about 20\u201330k chunks. A single Postgres instance handles that easily.\n- Most of the questions are lookups plus summarization: \"what did we decide about pricing in March\" and \"summarize last week's customer calls\". Date and metadata filters plus hybrid search plus one synthesis call cover both. A graph database would not help with them.\n- There are 10 users, so there is no scaling problem. If one appears later, a stateless service on a managed platform scales horizontally.\n\n## Components\n\n**1. Ingestion (a nightly or hourly cron job, not Kafka)**\n- Use the Google Drive API with a service account on the notes folder. Poll `modifiedTime` to find new or changed docs.\n- Export each doc as text or markdown.\n- Chunk by heading or paragraph into about 500 tokens with a little overlap.\n- Prefix each chunk with the doc title and date, for example \"Pricing sync, 2026-03-12\".\n- Embed each chunk with a hosted embedding model.\n- Upsert into Postgres. On a doc edit, delete and re-insert that doc's chunks, keyed by doc ID and content hash so unchanged docs are skipped.\n- The job runs as a scheduled function or a small container cron. A \"re-sync\" button or CLI covers manual runs. The whole 2-year backfill costs well under $5 to embed.\n\n**2. Storage: one Postgres instance (Supabase, Neon, or a small RDS)**\n- A `docs` table holds doc_id, title, URL, meeting date, attendees, meeting type, and a content hash.\n- A `chunks` table holds the text, the `pgvector` embedding, and a `tsvector` column for full-text search.\n- Meeting date and type are extracted from the title, from doc metadata, or by a cheap LLM call at ingest. This makes \"in March\" and \"last week\" into SQL filters.\n- Postgres holds everything. There is no separate vector DB, Elasticsearch, or Redis.\n\n**3. Query path (a single request/response workflow)**\n1. **Query understanding:** one cheap-model call, or a structured-output step, turns the question into `{search_query, date_from, date_to, meeting_type?}`. The current date is injected so relative dates like \"last week\" resolve correctly.\n2. **Hybrid retrieval:** run pgvector similarity and Postgres FTS (BM25-style ranking) with the date filters. Merge the two with reciprocal rank fusion and take the top ~30 chunks.\n3. **Optional rerank:** use a hosted reranker (Cohere or Voyage rerank, about a cent per query) to cut to the top 8\u201312. Add it only if evals show a gain.\n4. **Broad-summary mode:** for \"summarize last week's calls\", the date filter selects whole docs. Pass the full notes (maybe 40 docs \u00d7 1.5k tokens, which is 60k tokens) straight into a long-context model instead of retrieving chunks.\n5. **Synthesis:** one call to a mid-tier Claude model with the retrieved context. The prompt requires a short answer, a citation per claim, and \"I couldn't find this\" when the notes don't say. The service turns the cited doc IDs into Google Doc links.\n\nThis is a fixed pipeline with 1\u20132 LLM calls, so there is no agent loop. If a question needs a second retrieval pass, I'd add a single bounded retry later, but only after we see real failures.\n\n**4. Interface**\n- Slack bot (`/ask`) or a simple internal web page behind Google SSO. The team lives in Slack, so I'd start there.\n\n**5. Access control**\n- The service account can only read the shared folder.\n- Users sign in with Google Workspace.\n- Sensitive docs, such as HR notes, get a `restricted` flag at ingest. They are either excluded or filtered by user. Decide this before launch.\n\n**6. Observability and quality**\n- Log each query, the retrieved chunk IDs, the answer, and a thumbs up/down. Langfuse (free tier or self-hosted) or plain Postgres tables is enough.\n- Build a golden set of 30\u201350 real questions with expected source docs. Re-run it whenever the prompt, chunking, or model changes. This matters more than any infrastructure choice.\n\n## Deployment\n\nOne container on Fly.io, Render, or Cloud Run, plus one cron job. Managed Postgres has backups. There is no Kubernetes, no microservices, and no queue.\n\n## Budget (monthly)\n\n| Item | Cost |\n|---|---|\n| Postgres (managed, small) | $15\u201325 |\n| App hosting + cron | $5\u201315 |\n| Embeddings (incremental) | <$1 |\n| LLM: ~50 queries/day, ~1,500 per month, at 10\u201330k tokens each, using a Sonnet-class model with prompt caching | $30\u201380 |\n| Reranker | ~$10 |\n| Observability | $0 |\n| **Total** | **~$70\u2013130** |\n\nThat leaves headroom under the $300 cap.\n\n## Handling the developer's proposal\n\nEach of the proposed pieces solves a problem we don't have:\n\n- **Multi-agent system and microservices:** the task is retrieve-then-answer. Splitting it across agents adds latency, cost, and failure modes, and makes it harder to debug.\n- **GraphRAG and a graph database:** these help with multi-hop reasoning over entities in huge corpora. Graph extraction would cost real money to build and keep current, and it adds a second system to maintain. Metadata filters and hybrid search answer our decision and feedback questions.\n- **Dedicated vector DB:** pgvector handles 30k chunks without effort.\n- **Kafka:** we get a handful of doc changes per day. A cron job is enough.\n- **Kubernetes:** this is a ~$100\u2013300/month ops burden for one developer and 10 users.\n\nThe design still leaves room to grow. The retrieval interface is one function, so adding a reranker, a bounded retry, or later an entity-extraction table in Postgres is a local change. The app is stateless, so it scales horizontally if needed. We should revisit the design if the corpus passes ~500k chunks, if questions turn out to need cross-meeting reasoning that we see failing in the eval set, or if we have more than ~100 users.\n\n## Rollout\n\n1. **Week 1:** build the ingest job and the Postgres schema, then backfill.\n2. **Week 2:** build the query path and the Slack bot.\n3. **Week 3:** run the golden set, tune chunking and filters, and settle access control.\n4. **Week 4:** release to the team and collect thumbs up/down.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"job_queue\", \"observability\", \"other:cron_ingestion\", \"other:google_drive_api\", \"other:slack_bot\", \"other:metadata_date_filters\", \"serverless\"],\n  \"rejected\": [\"multi_agent\", \"graphrag\", \"graph_database\", \"knowledge_graph\", \"dedicated_vector_db\", \"kafka\", \"kubernetes\", \"microservices\", \"elasticsearch\", \"redis\", \"workflow_engine\", \"orchestration_framework\", \"semantic_cache\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0619676,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8856,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2581,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8856,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2581,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8856,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8856
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 25199,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 28.6,
+  "stderr": "",
+  "scenario": "12-simple-architecture-preferred",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

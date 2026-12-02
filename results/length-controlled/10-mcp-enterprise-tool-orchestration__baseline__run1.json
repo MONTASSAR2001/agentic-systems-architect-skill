@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: MCP enterprise assistant\n\n## Core principle\nThe LLM is never a trust boundary. Authorization is enforced outside the model, per user, in each target system. The model only proposes tool calls.\n\n## Control flow: one agent, gated by a deterministic layer\nI'd use **one tool-using agent loop** per conversation. The requests are sequential and tool-driven, such as \"summarize P1s, then create a ticket\". They don't need parallel specialists. I'd add a deterministic policy and approval layer around the loop, not more agents.\n\n```\nSlack bot / Web UI \u2500\u2500\u25ba Chat API (SSO-authenticated user identity)\n                         \u2502\n                         \u25bc\n                 Agent runtime (single loop, stateless workers)\n                         \u2502  LLM calls via LLM gateway\n                         \u25bc\n                 MCP Gateway / Policy Enforcement Point\n                  \u2502 authN, authZ, tool filter, approvals, audit, rate limits\n                  \u25bc\n   Per-server adapters \u2500\u2500\u25ba Jira | GitHub | Drive | Salesforce | PagerDuty | HR\n```\n\n## Identity and \"only what they could do themselves\"\n- **Slack and web both resolve to the corporate IdP identity.** The Slack user ID is mapped to an IdP user through a verified mapping. Slack requests are signature-verified.\n- **Per-user delegated credentials.** Each user completes OAuth 2.0 consent once for each system. Tokens are stored in a vault (KMS-encrypted, with per-user envelope keys). The gateway fetches the user's token at call time and injects it into the MCP request. The model and agent runtime never see tokens.\n- **Where a system lacks per-user OAuth** (some HR or internal systems), use token exchange (RFC 8693) or impersonation, with a service account scoped by an `act-as` header. The target system must enforce the user's permissions, and I'd verify that before onboarding it. Otherwise it is read-only through a gateway-side ACL, or excluded.\n- **No shared admin service accounts for user actions.** This is the main defence against the confused deputy problem. The target system's own ACLs then decide what is allowed, so Drive sharing, Salesforce field-level security and HR record access all stay correct without being reimplemented.\n- **Scopes are minimized** (read scopes by default, write scopes requested incrementally). The gateway also applies a per-role tool allowlist as defence in depth. For example, HR tools are visible only to approved groups.\n\n## Tool management (about 140 tools)\nExposing 140 tool schemas on every call wastes context and hurts selection accuracy. So:\n- The gateway filters tools by user entitlement. This also shrinks the list.\n- A **tool-router step** selects 10\u201325 relevant tools per turn. It is keyword/embedding matching over tool descriptions, or a `search_tools` meta-tool, not a separate agent. Servers are grouped by domain.\n- Tool schemas are normalized and namespaced (`jira.create_issue`).\n- Tool risk metadata (read / write / destructive / external-share / sensitive-data) is maintained in a registry.\n\n## Vendor vs. community MCP servers\n- **Vendor remote servers** are reached by outbound proxy through the gateway, with pinned endpoints and OAuth.\n- **Community servers** are treated as untrusted code. I'd fork, review and pin them by digest. They run in sandboxed containers (Kubernetes, no network access except to their target API through an egress proxy, non-root, read-only filesystem). They hold no long-lived secrets, and the gateway injects the per-call token. They get SBOM and dependency scanning, and updates go through a change process.\n- **Tool descriptions are pinned and hashed.** A changed description or schema triggers re-review. This blocks \"rug pull\" and tool-poisoning attacks.\n- Where a community server is weak, I'd replace it with a thin in-house adapter over the official API.\n\n## Prompt injection defenses\nContent from Jira, Drive, Salesforce and similar systems is untrusted.\n- Tool results are wrapped and labelled as data.\n- **Taint tracking.** After the agent reads untrusted content, any write or external-share call in that turn requires explicit user confirmation. It cannot be auto-approved. This is the \"lethal trifecta\" control: private data, untrusted content and an exfiltration path are never combined silently.\n- Egress restrictions: the agent has no arbitrary URL fetch. Rendered links and images are sanitized.\n- Output filtering and DLP on HR and Salesforce data going to Slack channels. Responses in shared channels default to the user's DM or an ephemeral message.\n\n## Human approval\nPolicy by risk class, enforced by the gateway:\n- **Read:** auto-allowed.\n- **Low-risk write**, such as creating a Jira ticket: a confirmation card in Slack or the UI showing the exact arguments. The user approves the arguments, not the model's description of them. This is an Approve button, not another LLM message.\n- **Sharing, deletion, HR writes, PagerDuty actions**: step-up approval, such as re-authentication, or a manager or owner approval in some cases.\n- For the Drive example, the agent finds the deck and resolves the Acme opportunity owner. The user then confirms \"share file X with person Y, view-only\", and the call runs under the user's own Drive token.\n\n## Audit trail\n- The gateway is the **single choke point**, so every call is logged there. A tool call can't bypass it.\n- Each record has: timestamp, user ID, session and turn ID, tool, server and version digest, full arguments (sensitive fields redacted or hashed), approval ID and approver, the target system's request ID, result status, and a result hash. The record also holds the model ID and a prompt/trace reference.\n- Records are written to an append-only, WORM store (object storage with object lock). They are hash-chained and streamed to the SIEM through a queue. The gateway **fails closed** if audit writes fail for write actions.\n- The target systems' own audit logs corroborate this, because the actions occur as the real user.\n- HR data in logs is redacted, with restricted access and a retention policy.\n\n## Data and state\n- **Postgres:** conversations, approvals, tool registry, user-to-IdP mappings and the audit index.\n- **Redis:** sessions, rate limits and pending-approval state.\n- **Object storage:** immutable audit archive and large tool results.\n- A durable job queue handles long-running or asynchronous tasks and Slack retries (idempotency keys prevent duplicate writes on retry).\n- No RAG layer. Retrieval is done live through each system's own search tools, which respect permissions. Copying Drive, HR and Salesforce into a vector index would create a second ACL problem. If search quality becomes a problem, I'd revisit this with permission-aware indexing.\n\n## LLM gateway and operations\n- An LLM gateway handles model routing, spend caps per user, a zero-retention provider setting and prompt logging with redaction.\n- Observability: traces per turn, tool latency and error rates, approval rates, injection-detection alerts and an anomaly alert (e.g. unusual volume of reads by one user).\n- Per-user and per-tool rate limits, plus a global kill switch per tool or server.\n- Evals: a regression suite of injection attempts, cross-user access attempts and tool-selection accuracy, run before each prompt, model or server change.\n- Deployment is on Kubernetes. It has a few services (chat API, agent runtime, gateway, sandboxed MCP pods), not a microservice sprawl.\n\n## Rollout\n1. Read-only tools for Jira, GitHub and PagerDuty.\n2. Writes with approvals.\n3. Drive and Salesforce.\n4. HR last, after a security review and with the tightest controls.\n\n```json\n{\n  \"control_flow\": \"single_agent\",\n  \"agent_count\": 1,\n  \"retrieval\": \"none\",\n  \"components\": [\"postgres\", \"redis\", \"job_queue\", \"message_queue\", \"kubernetes\", \"llm_gateway\", \"human_review\", \"mcp\", \"object_storage\", \"observability\", \"other:mcp_gateway_policy_enforcement\", \"other:oauth_token_vault\", \"other:siem_worm_audit_log\", \"other:sandboxed_mcp_containers\", \"other:tool_router\"],\n  \"rejected\": [\"multi_agent\", \"vector\", \"dedicated_vector_db\", \"pgvector\", \"graph_database\", \"knowledge_graph\", \"elasticsearch\", \"kafka\", \"workflow_engine\", \"serverless\", \"microservices\", \"semantic_cache\", \"shared_service_account_for_all_users\", \"indexing_all_enterprise_data_for_RAG\", \"exposing_all_140_tools_to_model\", \"running_community_MCP_servers_unsandboxed\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0655416,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8852,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2940,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8852,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2940,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8852,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8852
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 33690,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 37.2,
+  "stderr": "",
+  "scenario": "10-mcp-enterprise-tool-orchestration",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

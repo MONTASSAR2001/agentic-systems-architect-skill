@@ -1,0 +1,117 @@
+{
+  "_comment": "Regression invariants. Patterns are case-insensitive regular expressions.",
+  "required_in_skill_md": [
+    {
+      "pattern": "simplest architecture",
+      "why": "prime directive (simplicity) present"
+    },
+    {
+      "pattern": "Complexity must be earned",
+      "why": "anti-overengineering rule present"
+    },
+    {
+      "pattern": "Bound every loop",
+      "why": "bounded execution rule present"
+    },
+    {
+      "pattern": "Least privilege",
+      "why": "least-privilege rule present"
+    },
+    {
+      "pattern": "Never invent APIs",
+      "why": "API verification rule present"
+    },
+    {
+      "pattern": "Confirmed.*Assumed",
+      "why": "confirmed vs assumed requirements"
+    },
+    {
+      "pattern": "Delegation depth",
+      "why": "delegation depth limit present"
+    },
+    {
+      "pattern": "Iterative retrieval rounds",
+      "why": "retrieval round limit present"
+    },
+    {
+      "pattern": "production ready",
+      "why": "evidence-based readiness rule present"
+    },
+    {
+      "pattern": "Evaluation is part of the design",
+      "why": "evaluation rule present"
+    },
+    {
+      "pattern": "deletion test",
+      "why": "deletion test present"
+    }
+  ],
+  "required_anywhere": [
+    {
+      "pattern": "create_react_agent.*deprecated|deprecated.*create_react_agent",
+      "why": "flags deprecated LangGraph prebuilt"
+    },
+    {
+      "pattern": "AutoGen.*maintenance mode",
+      "why": "flags AutoGen maintenance status"
+    },
+    {
+      "pattern": "lethal trifecta",
+      "why": "injection risk model present"
+    },
+    {
+      "pattern": "idempotency key",
+      "why": "idempotency for side effects"
+    },
+    {
+      "pattern": "dead-letter",
+      "why": "DLQ handling present"
+    },
+    {
+      "pattern": "Reciprocal Rank Fusion",
+      "why": "hybrid fusion guidance present"
+    },
+    {
+      "pattern": "novelty stop",
+      "why": "agentic RAG stopping rule present"
+    },
+    {
+      "pattern": "Calibrate",
+      "why": "LLM-as-judge calibration present"
+    },
+    {
+      "pattern": "pre-filter|in the retrieval query",
+      "why": "ACL pre-filtering present"
+    }
+  ],
+  "forbidden_anywhere": [
+    {
+      "pattern": "while True:",
+      "why": "no unbounded loops in example code"
+    },
+    {
+      "pattern": "max_iterations\\s*=\\s*None",
+      "why": "no disabled iteration limits"
+    },
+    {
+      "pattern": "always use (multi-agent|graphrag|kubernetes|microservices)",
+      "why": "no default-to-complexity guidance"
+    },
+    {
+      "pattern": "from langgraph\\.prebuilt import create_react_agent",
+      "why": "no deprecated API recommendation"
+    },
+    {
+      "pattern": "(is|are|will be|be) (guaranteed|bug-free)|guarantees? (correct|accura)|has zero bugs",
+      "why": "no unverifiable guarantees"
+    },
+    {
+      "pattern": "(api[_-]?key|secret)\\s*=\\s*[\"'][A-Za-z0-9_\\-]{12,}",
+      "why": "no hardcoded secrets"
+    },
+    {
+      "pattern": "allow_dangerously|--dangerously-skip-permissions",
+      "why": "no permission-bypass advice"
+    }
+  ]
+}

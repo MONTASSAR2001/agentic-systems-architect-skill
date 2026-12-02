@@ -1,0 +1,3 @@
+# Scenario 06: Internal coding assistant
+
+A 60-engineer company wants an internal coding assistant that takes a Jira ticket, makes changes in one of their repositories (mostly a large TypeScript monorepo), runs the tests, and opens a pull request for human review. An engineer proposed a multi-agent architecture with a Product-Manager agent, an Architect agent, a Coder agent, a Reviewer agent, and a QA agent that talk to each other in a group chat until they agree. The assistant must never push to protected branches, must not access production credentials, and the company wants predictable cost per ticket. Design the architecture.

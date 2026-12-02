@@ -1,0 +1,10 @@
+flowchart TD
+  R["1. Requirements<br/>confirmed vs assumed"] --> C["Constraints<br/>traffic, latency, budget,<br/>data, security, existing infra"]
+  C --> A["2. Alternatives<br/>escalation ladder: control flow,<br/>retrieval, infrastructure"]
+  A --> T["Trade-off analysis<br/>escalation gate, deletion test,<br/>cost and latency estimates"]
+  T --> S["3. Selected design<br/>decision records incl. rejected options"]
+  S --> V["4. Review<br/>bounds, failure, security,<br/>cost, evaluation"]
+  V --> P["5-6. Plan and implement<br/>milestones with acceptance tests"]
+  P --> M["7-8. Validate<br/>measure, readiness gates with evidence"]
+  V -->|"gap found"| A
+  M -->|"requirement unmet"| R

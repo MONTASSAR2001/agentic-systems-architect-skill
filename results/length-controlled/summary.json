@@ -1,0 +1,104 @@
+{
+  "per_scenario": {
+    "01-support-faq-chatbot": {
+      "means": {
+        "baseline": 80.0,
+        "skill": 100.0
+      },
+      "delta": 20.0
+    },
+    "02-enterprise-document-rag": {
+      "means": {
+        "baseline": 75.0,
+        "skill": 100.0
+      },
+      "delta": 25.0
+    },
+    "03-multi-agent-research-platform": {
+      "means": {
+        "baseline": 74.2,
+        "skill": 81.7
+      },
+      "delta": 7.5
+    },
+    "04-graphrag-knowledge-platform": {
+      "means": {
+        "baseline": 75.8,
+        "skill": 88.3
+      },
+      "delta": 12.5
+    },
+    "05-agentic-rag-multi-source": {
+      "means": {
+        "baseline": 69.2,
+        "skill": 95.0
+      },
+      "delta": 25.8
+    },
+    "06-multi-agent-coding-assistant": {
+      "means": {
+        "baseline": 78.3,
+        "skill": 91.7
+      },
+      "delta": 13.4
+    },
+    "07-financial-research-strict-evidence": {
+      "means": {
+        "baseline": 64.6,
+        "skill": 91.7
+      },
+      "delta": 27.1
+    },
+    "08-high-concurrency-ai-saas": {
+      "means": {
+        "baseline": 78.1,
+        "skill": 91.7
+      },
+      "delta": 13.6
+    },
+    "09-long-running-checkpointed-workflow": {
+      "means": {
+        "baseline": 70.8,
+        "skill": 91.7
+      },
+      "delta": 20.9
+    },
+    "10-mcp-enterprise-tool-orchestration": {
+      "means": {
+        "baseline": 70.8,
+        "skill": 98.0
+      },
+      "delta": 27.2
+    },
+    "11-multimodal-document-intelligence": {
+      "means": {
+        "baseline": 72.5,
+        "skill": 95.0
+      },
+      "delta": 22.5
+    },
+    "12-simple-architecture-preferred": {
+      "means": {
+        "baseline": 62.5,
+        "skill": 95.0
+      },
+      "delta": 32.5
+    }
+  },
+  "overall": {
+    "baseline": {
+      "mean": 72.7,
+      "min": 62.5,
+      "max": 80.0,
+      "stdev": 5.4,
+      "n": 12
+    },
+    "skill": {
+      "mean": 93.3,
+      "min": 81.7,
+      "max": 100.0,
+      "stdev": 5.1,
+      "n": 12
+    }
+  }
+}

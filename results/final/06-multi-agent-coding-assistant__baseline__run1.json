@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Ticket-to-PR coding assistant\n\n## Recommendation\nUse **one coding agent inside a deterministic workflow**. Don't build the five-persona group chat.\n\n**Why the group chat is wrong here**\n- Agents that \"talk until they agree\" have no bounded cost. Token use grows with every round, and each agent re-reads the shared transcript.\n- Several agents sharing one model and one context add little independent judgment. They tend to agree with each other, and a Reviewer or QA persona doesn't catch more than a test suite does.\n- The roles that matter already exist as better tools. Tests, the type checker, the linter and CI do QA. Human PR review does the review. The Jira ticket and a short plan do the PM and Architect work.\n\n## Flow\nThe flow is a state machine, not a conversation.\n\n1. **Trigger.** A Jira webhook or label puts a job on a queue. Each job is idempotent and keyed by ticket ID.\n2. **Intake (deterministic).** Fetch the ticket, linked docs and acceptance criteria.\n   - If the ticket is too vague, post a clarifying question to Jira and stop. This costs one LLM call and no coding run.\n3. **Sandbox setup.** Start an ephemeral container.\n   - Clone the repo at a pinned commit and create a branch `assistant/<TICKET>`.\n   - Restore the dependency cache.\n4. **Coding agent (one loop).** The agent has a bounded toolset:\n   - read, edit and grep files;\n   - run an allowlisted set of commands: affected-package tests, `tsc`, lint and build, scoped by the monorepo tool (Nx or Turborepo \"affected\").\n   - The agent writes a short plan first, then implements. The plan is stored as an artifact and goes into the PR description.\n   - Hard budgets: a maximum number of turns, a token cap and a wall-clock limit. When any budget runs out, the job stops cleanly and posts a partial-progress comment to the ticket.\n5. **Deterministic gates.** Code in the workflow runs these. The agent can't skip them.\n   - Run the full affected-test, type and lint suites.\n   - Check the diff size and that no forbidden paths changed (CI config, secrets files, lockfile surprises).\n   - Run a secret scan.\n   - If a gate fails, allow at most N repair iterations, then stop.\n6. **Optional single-shot review.** One separate LLM call, with no tools and no loop, reads the diff and the ticket. It writes a checklist-style self-review for the PR description. It's advisory only and costs a fixed amount.\n7. **PR creation.** The workflow, not the agent, pushes the branch and opens the PR. It uses a GitHub App with scoped permissions. It then links the PR in Jira and assigns reviewers by CODEOWNERS.\n8. **Human review.** An engineer reviews and merges through the normal process. Review comments can trigger a new bounded job on the same branch, with a cap on the number of rounds.\n\n## Security and guardrails\nEnforce these in infrastructure, not in prompts.\n\n- **No pushes to protected branches.**\n  - Branch protection and rulesets on the Git host require PRs and reviews and block force-pushes.\n  - The bot's GitHub App token can only push to `assistant/*`. The App is not an admin and is not in any bypass list.\n  - The sandbox holds no push credential. The orchestrator pushes after the gates pass.\n- **No production credentials.**\n  - The sandbox has no secrets, no cloud IAM role and no access to internal networks.\n  - Outbound traffic goes through an egress allowlist covering the package registry, the LLM gateway and Git.\n  - Tests run against mocks or ephemeral local services.\n  - The bot's identity cannot reach prod vaults at all.\n- **Prompt injection from tickets and code.** Treat ticket text as untrusted. The agent has no network tools beyond the allowlist, and nothing sensitive is inside the sandbox to exfiltrate. A human reviews every PR.\n- **Command allowlist.** The agent can't run arbitrary shell, `curl` or `git push`.\n\n## Cost predictability\n- All LLM calls go through an **LLM gateway**. It enforces per-ticket and per-day budgets, tracks cost per job and applies rate limits.\n- Prompt caching is on for the system prompt and repo context.\n- Use a cheaper model for intake and triage, and a stronger model for the coding loop.\n- Cap the work per ticket (turns, tokens, repair iterations, review rounds). Cost is then bounded by design, with a known worst case per ticket.\n- Gate ticket eligibility. Only tickets that are small and well specified, and carry an opt-in label, are accepted. Large tickets get declined with a suggestion to split them.\n\n## Code context (retrieval)\n- Use **keyword retrieval and agentic exploration**: ripgrep, file tree, TypeScript symbol lookup (`tsserver`/LSP) and the monorepo's dependency graph.\n- Keep a repo conventions file (`AGENTS.md`/`CLAUDE.md`) with build and test commands and style rules.\n- Don't add a vector database or knowledge graph. For code, exact search works well, and an index adds staleness and operational burden for a 60-person company.\n\n## Infrastructure (kept small)\n- **Postgres** for job state, budgets and audit records.\n- A **job queue** with a small worker pool. Each job runs in an ephemeral sandbox container on **Kubernetes** or a similar runner.\n  - If the company has no cluster, use Firecracker/gVisor sandboxes or plain isolated CI runners.\n- **Checkpointing** of workflow state and artifacts (plan, diff, logs) to **object storage**. Failed jobs can resume or be inspected without re-running the whole job.\n- **Observability** with traces per job, cost per ticket, success rate, gate failure reasons and PR acceptance rate.\n- **MCP** or thin tools for Jira and GitHub, with scoped tokens held by the orchestrator, not the agent.\n- A full **workflow engine** such as Temporal is optional. A Postgres-backed queue with an explicit state machine is enough at this scale.\n\n## Rejected\n- **Multi-agent group chat:** unbounded cost, correlated errors and hard-to-debug loops.\n- **Vector DB or GraphRAG:** unnecessary for code navigation here.\n- **Microservices, Kafka and Redis:** far too heavy for the expected volume of a few dozen tickets a day.\n- **Autonomous merge:** a human must review every PR.\n- **Giving the agent push or Jira write credentials:** the orchestrator holds them.\n\n## Evolution\nMeasure first: PR acceptance rate, cost per merged PR and failure categories. Add a second agent only if data shows that a separate role fixes a specific measured failure. Even then, make it a bounded, tool-less review call and not a free-form chat.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 1,\n  \"retrieval\": \"agentic_rag\",\n  \"components\": [\"postgres\", \"job_queue\", \"checkpointing\", \"kubernetes\", \"llm_gateway\", \"human_review\", \"mcp\", \"object_storage\", \"observability\", \"other:sandboxed_ephemeral_containers\", \"other:github_app_scoped_token\", \"other:branch_protection_rulesets\", \"other:egress_allowlist\", \"other:secret_scanner\"],\n  \"rejected\": [\"multi_agent_group_chat\", \"dedicated_vector_db\", \"pgvector\", \"graph_database\", \"knowledge_graph\", \"graphrag\", \"kafka\", \"redis\", \"microservices\", \"elasticsearch\", \"semantic_cache\", \"autonomous_merge\", \"agent_held_push_credentials\", \"workflow_engine\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0622136,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8785,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2634,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8785,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2634,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8785,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8785
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 24048,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 27.4,
+  "stderr": "",
+  "scenario": "06-multi-agent-coding-assistant",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

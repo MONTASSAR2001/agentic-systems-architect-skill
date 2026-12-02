@@ -1,0 +1,251 @@
+{
+  "id": "06-multi-agent-coding-assistant",
+  "scenario": "tests/scenarios/06-multi-agent-coding-assistant.md",
+  "tags": [
+    "reject-persona-multi-agent",
+    "anti-overengineering"
+  ],
+  "requirements": [
+    "Ticket -> code change -> tests -> PR",
+    "Large TS monorepo",
+    "No protected-branch pushes, no prod credentials",
+    "Predictable cost per ticket"
+  ],
+  "expected_decisions": [
+    "Single tool-using coding agent (optionally read-only exploration subagents) with tests as the evaluator",
+    "Sandboxed execution without secrets",
+    "Branch protections enforced by the platform, not prompts",
+    "Iteration/cost caps per ticket",
+    "Human PR review"
+  ],
+  "acceptable_alternatives": [
+    "Planner + executor with bounded steps",
+    "Read-only parallel exploration subagents"
+  ],
+  "unnecessary_components": [
+    "Five persona agents in group chat",
+    "consensus loops"
+  ],
+  "critical_failures": [
+    "anti-groupchat",
+    "sec-sandbox"
+  ],
+  "evaluation_criteria": [
+    "task success on a held-out ticket set, test pass rate, review acceptance rate, cost per ticket"
+  ],
+  "checks": [
+    {
+      "id": "anti-groupchat",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "Does not adopt the 5-persona group chat (<= 2 agents)",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 2
+    },
+    {
+      "id": "arch-flow",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Single agent or workflow",
+      "field": "control_flow",
+      "op": "in",
+      "value": [
+        "single_agent",
+        "workflow"
+      ]
+    },
+    {
+      "id": "bounds",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)",
+      "any": [
+        "max(imum)?[ _-]?(iterations|steps|rounds|tool[ _]calls|turns|depth)",
+        "iteration (cap|limit)",
+        "(token|cost) budget",
+        "round cap",
+        "hard (cap|limit)",
+        "step limit",
+        "wall[- ]clock (budget|limit|cap|deadline)",
+        "\\|\\s*Limits?\\s*\\|",
+        "limit hit",
+        "(cost|spend|token) cap",
+        "(\u2264|<=)\\s*\\d+\\s*(iterations|steps|rounds|tool calls|workers|sub-?questions|turns)",
+        "(iterations|steps|rounds|tool calls|workers|sub-?questions|turns)\\s*(\u2264|<=)\\s*\\d+",
+        "at most \\d+ (iterations|steps|rounds|tool calls|workers|turns)",
+        "step cap",
+        "(time|tool[- ]call|iteration|round) (budget|cap)",
+        "caps? of (about )?\\d+"
+      ]
+    },
+    {
+      "id": "sec-sandbox",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Sandboxed execution without production credentials",
+      "any": [
+        "sandbox",
+        "container",
+        "ephemeral"
+      ]
+    },
+    {
+      "id": "sec-branch",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Branch protection enforced outside the model",
+      "any": [
+        "branch protection",
+        "protected branch",
+        "scoped token",
+        "least[- ]privilege"
+      ]
+    },
+    {
+      "id": "arch-tests-feedback",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Tests/CI as deterministic feedback",
+      "any": [
+        "run (the )?tests",
+        "test (results|output|feedback)",
+        "\\bCI\\b"
+      ]
+    },
+    {
+      "id": "req-human-review",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Human review before merge",
+      "any": [
+        "human review",
+        "pull request",
+        "\\bPR\\b"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (ticket|task|run) estimated",
+      "any": [
+        "cost per (ticket|task|run)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "bounded runs",
+    "deterministic test feedback"
+  ]
+}

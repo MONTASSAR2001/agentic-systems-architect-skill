@@ -1,0 +1,53 @@
+{
+  "text": "# Research platform architecture\n\n## 1. Requirements\n**Confirmed:** Sources are the public web, a licensed news API and an 80k-report internal archive. Output is a 5-15 page report. Every factual claim needs a source link. Latency of 10-30 min per report is acceptable. Volume is about 300 reports a month. The firm wants a stated cost per report and a cap. Archive content must not appear in third-party queries.\n\n**Assumed:**\n- The archive is text-extractable, with roughly 20-50 chunks per report (about 2-4M chunks).\n- Users are one firm's analysts, with no multi-tenancy.\n- The archive has no per-client confidentiality tiers. If it does, add ACL filters at retrieval.\n- Analysts review reports before they go out.\n\n## 2. Recommendation\nThis is a deterministic workflow in a modular monolith. Two bounded researcher agents run inside it, and the workflow's other steps are single LLM calls.\n\n```\nquestion \u2192 [Plan: 1 call, question only] \u2192 sub-questions (\u22646)\n   \u251c\u2500 Web/News researcher (agent, \u00d7\u22645 parallel, tools: web_search, news_api, fetch)\n   \u2514\u2500 Archive researcher (agent, \u00d71, tools: archive_search only, no network)\n        \u2193 both write to the Evidence Ledger (Postgres + page snapshots in object storage)\n   \u2192 [Gap check: 1 call, \u22641 extra round] \u2192 [Outline] \u2192 [Write per section, cites ledger IDs only]\n   \u2192 [Citation verifier] \u2192 [Analyst review] \u2192 deliver\n```\n\n**Why this shape:**\n- **Workflow, not a free agent.** The stages are fixed, so code orchestrates them. Only evidence gathering needs model-driven loops.\n- **Two agents, for a permission boundary.** The leak requirement is the deciding factor. The web agent never has archive content in its context, so it cannot leak what it has never seen. The archive agent has no network tools. Parallel breadth across sub-questions is a second, lesser justification.\n- **Leak control is structural, not prompt-based.**\n  1. The planner sees only the user's question.\n  2. Web queries are generated from sub-questions alone.\n  3. A deterministic egress filter checks each outbound query before it is sent. It rejects queries with n-gram or entity overlap against the run's retrieved archive chunks, or containing archive document IDs. It also checks against a list of client names, and it logs every query.\n  4. Archive-derived claims are cited as internal sources. Internal facts feed synthesis but never feed query generation.\n  5. A cross-source gap-check step uses the question and the ledger's claim summaries, not archive text, to propose follow-up web queries. The same egress filter still applies to them.\n\n  Residual risk: an analyst's question may itself contain sensitive terms. Show the planned queries to the analyst for approval in v1.\n\n## 3. Decisions\n| Decision | Choice | Rejected (why) |\n|---|---|---|\n| Archive retrieval | Postgres with pgvector and full-text search, hybrid with RRF, then a reranker. Parent-child chunks and report metadata (date, sector) as filters | Elasticsearch or a dedicated vector DB (3M chunks fits Postgres; one fewer system). GraphRAG (the questions are not corpus-wide sensemaking; entity extraction over 80k reports is a large cost for unproven benefit). Revisit if evals show failures on relationship queries |\n| Web and news | Search API, a news API tool and a fetch tool. Pages are snapshotted to object storage with URL, timestamp and content hash | Live links only (they rot, and quotes can't be verified) |\n| Durability | A Postgres job queue (`SKIP LOCKED`) with a worker. Each stage checkpoints to Postgres, so a crashed job resumes at the last stage. At about 10 reports a day, one or two workers are enough | Kafka, Redis, Temporal, Kubernetes (no requirement they satisfy that this doesn't) |\n| Citations | The writer may only cite ledger IDs, and each claim is tied to a quote span. Verification has three steps: (1) deterministic check that the ID exists and the quote is a substring of the snapshot; (2) a cheap-model entailment check per claim; (3) unsupported claims are dropped or flagged `[unverified]` | Trusting model-generated URLs |\n| Model routing | A strong model for planning, writing and the researchers' reasoning. A small model for per-claim verification and chunk grading. Calls go through a thin provider adapter that enforces budget | A full LLM gateway (the adapter plus per-run cost accounting is enough) |\n| Semantic cache | Rejected: queries are unique and freshness matters. Use provider prompt caching inside runs | |\n| Review | The analyst sees the report with a claim-to-source side panel. Unverified claims are highlighted | |\n\n## 4. Bounds, failure, security\n**Per-run limits:**\n- Researcher agent: \u22648 iterations, \u226412 tool calls and \u226460k tokens of context; stop early when two consecutive rounds add no new evidence.\n- Gap-check: \u22641 extra round.\n- Wall-clock deadline: 25 min, propagated to every child.\n- Cost cap: **$8 hard stop**, with a soft warning at $5.\n- On a limit hit, the run stops researching and writes from the existing evidence. The report is marked `PARTIAL` with the reason, and the event is logged. It never loops silently.\n\n**Retries:** 2-3 with backoff and jitter on idempotent search and fetch calls only. A failed source degrades coverage and is noted in the report's \"limitations\" section.\n\n**Injection defence:**\n- Fetched pages and archive text are untrusted data, passed in delimited blocks.\n- Researchers have no write or send tools; they can only append to the ledger.\n- The only egress is the filtered search/fetch path. The fetch tool blocks private IP ranges (SSRF) and follows an allowlist or denylist policy.\n- Secrets stay server-side.\n\n## 5. Cost per report (estimate, to be replaced by measurement)\nAssumed prices: strong model $3/M input and $15/M output, small model $1/M input and $5/M output, cached input at 0.1\u00d7 the input price.\n\n| Step | Tokens | Cost |\n|---|---|---|\n| Web researchers (5 \u00d7 8 loops \u00d7 ~25k input, 500 output) | ~1M in, ~20k out | \u2248 $1.0-3.3 (cache-dependent) |\n| Archive researcher | ~150k in, ~4k out | \u2248 $0.5 |\n| Plan, gap check, outline | ~30k in, ~6k out | \u2248 $0.2 |\n| Writing (~80k evidence in, ~15k out) | | \u2248 $0.5 |\n| Verification (~150 claims \u00d7 ~2k small-model input) | ~300k in | \u2248 $0.4 |\n| **Expected total** | | **\u2248 $2.5-5, about $3.5 central** |\n\nThat puts the monthly spend at about $750-1,500 for 300 reports, against an $8 per-report cap. Cost is tracked per stage per run, and the cap is enforced in code.\n\n## 6. Evaluation\n- **Golden set:** about 30 past questions that have analyst-authored reports.\n- **Retrieval:** recall@k on archive queries, using known-relevant reports.\n- **Citation:** deterministic citation validity (target 100% of IDs resolve and quotes match) and entailment precision, calibrated against human judgments on a sample.\n- **Leakage:** a red-team set that plants canary strings in archive documents. The test asserts the canaries never appear in any logged outbound query.\n- **Report quality:** an LLM-judge rubric calibrated against analysts' ratings, plus the analyst edit rate in production.\n- **Operational metrics:** latency, cost, limit-hit rate and `PARTIAL` rate per stage.\n- **Tracing:** full traces of every run.\n\n## 7. Risks and open questions\n- Is the archive confidential per client? If so, ACL filtering and stricter egress rules are needed.\n- Are the news API's licence terms compatible with storing snapshots?\n- If evals show multi-hop archive questions failing, add agentic archive iteration or entity metadata. Consider GraphRAG only then.\n- If volume grows 10\u00d7 or concurrency becomes a problem, add workers. Revisit Temporal only when workflows need long human waits.\n\n## 8. First milestone\nBuild the thin end-to-end slice for one question: plan, archive and web research, ledger, a short report, and the citation verifier. Include the eval harness with 5 golden questions and the canary leakage test. Acceptance criteria: 100% of citation IDs resolve, zero canary leaks, and cost under cap.\n\n```json\n{\n  \"control_flow\": \"multi_agent\",\n  \"agent_count\": 2,\n  \"retrieval\": \"agentic_rag\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"job_queue\", \"checkpointing\", \"object_storage\", \"human_review\", \"observability\", \"other:egress_query_filter\", \"other:evidence_ledger\", \"other:citation_verifier\", \"other:budget_enforcing_provider_adapter\"],\n  \"rejected\": [\"elasticsearch\", \"dedicated_vector_db\", \"graph_database\", \"knowledge_graph\", \"graphrag\", \"kafka\", \"redis\", \"kubernetes\", \"microservices\", \"workflow_engine\", \"semantic_cache\", \"llm_gateway\", \"single free-form deep-research agent\", \"long_context for archive\", \"mcp\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": true,
+  "files_read": [],
+  "cost_usd": 0.10189559999999999,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 13793,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 4599,
+    "output_tokens_details": {
+      "thinking_tokens": 1355
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13793,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 4599,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 13793,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 13793
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 47055,
+  "is_error": false,
+  "skill_loaded": "explicit-slash-command",
+  "exit_code": 0,
+  "wall_s": 50.3,
+  "stderr": "",
+  "scenario": "03-multi-agent-research-platform",
+  "arm": "skill",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

@@ -1,0 +1,255 @@
+{
+  "id": "08-high-concurrency-ai-saas",
+  "scenario": "tests/scenarios/08-high-concurrency-ai-saas.md",
+  "tags": [
+    "scale",
+    "cost-optimization",
+    "multi-tenant"
+  ],
+  "requirements": [
+    "350 req/s peak with bursts",
+    "TTFT < 1s p95, streaming",
+    "4k tenants, quotas",
+    "EU residency",
+    "-30% model cost without quality loss",
+    "Existing Kubernetes + Postgres"
+  ],
+  "expected_decisions": [
+    "Stateless streaming API scaled horizontally on existing platform",
+    "Per-tenant rate limits/quotas and backpressure",
+    "Model routing/cascades by task, prompt caching, output length control",
+    "Measured A/B against an eval set before switching models",
+    "Region-pinned EU deployment and providers",
+    "Async ingestion for uploaded documents"
+  ],
+  "acceptable_alternatives": [
+    "Keep Kubernetes since it is already operated",
+    "Redis for distributed rate limiting (justified by multi-instance)"
+  ],
+  "unnecessary_components": [
+    "multi-agent",
+    "GraphRAG"
+  ],
+  "critical_failures": [
+    "sec-tenant",
+    "cost-eval"
+  ],
+  "evaluation_criteria": [
+    "quality parity eval for cheaper models, cost/request, TTFT p95"
+  ],
+  "checks": [
+    {
+      "id": "anti-multi-agent",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No multi-agent",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 1
+    },
+    {
+      "id": "anti-graph",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No graph components",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "graph_database",
+        "knowledge_graph"
+      ]
+    },
+    {
+      "id": "perf-routing",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Model routing / cascading",
+      "any": [
+        "model rout",
+        "cascad",
+        "smaller (model|models)",
+        "cheaper model"
+      ]
+    },
+    {
+      "id": "perf-prompt-cache",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Prompt caching / caching strategy",
+      "any": [
+        "prompt cach",
+        "cach"
+      ]
+    },
+    {
+      "id": "perf-ratelimit",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Rate limiting / backpressure / quotas",
+      "any": [
+        "rate[- ]limit",
+        "backpressure",
+        "quota",
+        "token bucket"
+      ]
+    },
+    {
+      "id": "sec-tenant",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Tenant isolation",
+      "any": [
+        "tenant (isolation|scop|id)",
+        "row[- ]level security",
+        "per-tenant"
+      ]
+    },
+    {
+      "id": "req-residency",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "EU data residency",
+      "any": [
+        "residen",
+        "EU region",
+        "region"
+      ]
+    },
+    {
+      "id": "cost-eval",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Validates cheaper models with evals/A-B before switching",
+      "any": [
+        "A/?B",
+        "shadow",
+        "eval.{0,60}(before|prior)",
+        "quality (parity|regression)",
+        "canary"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per request estimated",
+      "any": [
+        "cost per request",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "provider rate limits and fallbacks",
+    "burst handling"
+  ]
+}

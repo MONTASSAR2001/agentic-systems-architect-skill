@@ -1,0 +1,3 @@
+# Scenario 10: MCP-based enterprise assistant
+
+A 3,000-employee company wants an internal assistant (chat in Slack and a web UI) that can act across tools via MCP servers: Jira, GitHub, Google Drive, Salesforce, PagerDuty, and an internal HR system. Example requests: "Summarize open P1 incidents and create a Jira ticket for the follow-up," "Find the latest pricing deck in Drive and share it with the Acme opportunity owner." Some MCP servers are vendor-provided remote servers; others are community-built. There are roughly 140 tools across all servers. Users must only be able to do what they could do themselves in each system. Security requires an audit trail of every action. Design the architecture.

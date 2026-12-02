@@ -1,0 +1,14 @@
+flowchart LR
+  subgraph P["One-off prompt"]
+    direction TB
+    P1["Written or pasted each time"] --> P2["Entire text enters context"]
+    P2 --> P3["Lost when the session ends"]
+    P3 --> P4["No versioning, tests or review"]
+  end
+  subgraph K["Agent Skill"]
+    direction TB
+    K1["Installed once, discovered by name and description"] --> K2["SKILL.md loaded only when relevant"]
+    K2 --> K3["References loaded on demand"]
+    K3 --> K4["Versioned, validated, benchmarked in Git"]
+  end
+  P ~~~ K

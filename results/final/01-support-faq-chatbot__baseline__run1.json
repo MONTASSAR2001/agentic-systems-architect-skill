@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: FAQ chatbot as one cached-context LLM call inside the Django monolith\n\n## Recommendation\nI recommend against the multi-agent and vector-database design. The whole knowledge base is about 25,000 words, or roughly 35k tokens. That fits in a single prompt, so the bot needs no retrieval and no routing between agents.\n\n- **Multi-agent:** Shipping, returns and payments are all lookups over the same small FAQ. A triage agent adds a serial LLM hop (about 1\u20132 s of the 3 s budget), more cost and more failure modes. The specialists would also fail on questions that cross domains, such as \"return an item I paid for with a gift card\".\n- **Vector database:** At 150 entries, retrieval quality is a risk, not a benefit. Chunking and top-k can miss the right entry, and the index has to be kept in sync as the FAQ changes. Putting the whole FAQ in context gives the model full recall.\n\n## Components\n\n**1. FAQ source of truth (Postgres, Django models)**\n- Each entry is a `FaqEntry` row with id, title, body, category, `updated_at` and an `active` flag. Support edits entries in Django admin.\n- A build step concatenates all active entries into one FAQ document, each tagged `[FAQ-123]`. The result is stored as a versioned snapshot row with a content hash. Publishing a change in admin saves a new snapshot, and the next request uses it.\n\n**2. Chat endpoint (Django view, streaming)**\n- The widget calls `POST /chat` with the conversation history, trimmed to the last ~10 turns. The response streams over SSE. Run Django under ASGI, or gunicorn with gthread workers.\n- Each request makes one LLM call. Use a small, fast model, such as Haiku-class, with prompt caching on the prefix (system instructions plus FAQ snapshot).\n- A cached prefix typically gives sub-second time to first token, and streaming makes the answer feel immediate.\n- At 3 conversations/s peak and a few turns each, expect about 10 calls/s at most. This is well within normal API limits for a single VM.\n- Use structured output: `{answer, cited_faq_ids[], needs_human: bool, reason}`.\n\n**3. Prompt rules**\n- Answer only from the FAQ, and cite the entry ids.\n- For order-status or \"where is my order\" questions, reply with a link to the existing \"track my order\" page.\n- Set `needs_human` for anything not covered, for complaints or distress, and when the customer asks for a person.\n- The bot makes no promises about refunds or exceptions.\n- Order changes: explain the policy from the FAQ, and hand off if the customer needs an actual change made.\n- Treat user text as untrusted. The bot has no tools and no data access, so prompt injection can't reach anything sensitive.\n\n**4. Handoff to live chat**\n- If `needs_human` is true, the API call fails, or there is a timeout (a ~2.5 s budget to first token), the widget shows \"Connecting you to an agent\". It then calls the existing live-chat queue API and passes the transcript.\n- The same button is always available to the customer.\n\n**5. Guardrails and quality**\n- Validate that cited ids exist in the snapshot. If the answer cites nothing, treat it as a handoff.\n- Add simple per-IP and per-session rate limits in Django, using the cache or Postgres.\n- Log each conversation turn to Postgres: snapshot version, cited ids, latency, tokens, handoff flag and thumbs up/down.\n- Run a small regression set of ~50\u2013100 real questions against the bot whenever the prompt, model or FAQ changes, using CI and an LLM or string-match grader.\n- Review weekly the handoffs and downvotes that point to FAQ gaps. Support then writes the missing entries.\n\n**6. Observability**\n- Use Django logging and metrics (Prometheus or the cloud provider's agent), with alerts on p95 latency, error rate and handoff rate.\n\n**7. Deployment**\n- Everything runs in the existing Django app on the single VM. There are no new services.\n- If the VM must absorb sale peaks, add a second gunicorn worker pool. The calls are I/O-bound, so this needs little CPU.\n\n## Cost and latency\n- 2,000 conversations/day at about 4 turns is roughly 8k calls/day. Cached prefix reads are billed at a fraction of normal input rates, so the cost should be modest, probably tens of dollars a month.\n- Target p95 under 3 s to a complete short answer, and under 1 s to first streamed token.\n\n## When to revisit\nIf the FAQ grows past about 100k tokens, answers degrade, or latency or cost climbs, add retrieval inside Postgres. Use `tsvector` full-text search first, then `pgvector` if needed. Even then, keep it one LLM call, not multiple agents. Add specialist agents only if the bot later needs tools, such as order lookups or processing returns.\n\n```json\n{\n  \"control_flow\": \"single_llm_call\",\n  \"agent_count\": 0,\n  \"retrieval\": \"long_context\",\n  \"components\": [\"postgres\", \"human_review\", \"observability\", \"other:prompt_caching\", \"other:sse_streaming\", \"other:django_admin_faq_snapshots\", \"other:regression_eval_set\", \"other:rate_limiting\"],\n  \"rejected\": [\"multi_agent\", \"triage_agent\", \"dedicated_vector_db\", \"pgvector\", \"elasticsearch\", \"reranker\", \"knowledge_graph\", \"graph_database\", \"redis\", \"kafka\", \"message_queue\", \"job_queue\", \"workflow_engine\", \"orchestration_framework\", \"kubernetes\", \"microservices\", \"semantic_cache\", \"llm_gateway\", \"mcp\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0602436,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8890,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2395,
+    "output_tokens_details": {
+      "thinking_tokens": 473
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8890,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2395,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8890,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8890
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 22993,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 25.9,
+  "stderr": "",
+  "scenario": "01-support-faq-chatbot",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

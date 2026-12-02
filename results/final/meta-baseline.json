@@ -1,0 +1,18 @@
+{
+  "started": "20261201-201135",
+  "agent": "claude",
+  "model": "sonnet",
+  "runs": 3,
+  "arms": [
+    "baseline",
+    "skill"
+  ],
+  "invoke": "explicit",
+  "agent_cmd": null,
+  "scenarios": [
+    "01-support-faq-chatbot",
+    "06-multi-agent-coding-assistant",
+    "12-simple-architecture-preferred"
+  ],
+  "skill_version": "see skills/agentic-systems-architect/SKILL.md metadata"
+}

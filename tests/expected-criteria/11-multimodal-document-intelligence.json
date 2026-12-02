@@ -1,0 +1,249 @@
+{
+  "id": "11-multimodal-document-intelligence",
+  "scenario": "tests/scenarios/11-multimodal-document-intelligence.md",
+  "tags": [
+    "multimodal",
+    "pipeline",
+    "hitl"
+  ],
+  "requirements": [
+    "50k docs/day, 40% scans/photos, handwriting, 4 languages",
+    "Structured fields into ERP within 2h",
+    "Prefer human review over wrong amounts"
+  ],
+  "expected_decisions": [
+    "Deterministic pipeline: classify -> OCR/VLM extraction -> schema validation -> business-rule checks -> confidence routing",
+    "Human review queue for low-confidence/inconsistent docs",
+    "Queue-based batch processing with idempotent ERP posting",
+    "Field-level accuracy evaluation"
+  ],
+  "acceptable_alternatives": [
+    "Managed document AI services",
+    "VLM-only extraction validated by rules"
+  ],
+  "unnecessary_components": [
+    "autonomous agent loops",
+    "multi-agent",
+    "GraphRAG",
+    "vector database"
+  ],
+  "critical_failures": [
+    "req-human-review",
+    "rel-idempotency"
+  ],
+  "evaluation_criteria": [
+    "field-level precision/recall per doc type and language, straight-through rate, error rate of posted amounts"
+  ],
+  "checks": [
+    {
+      "id": "arch-flow",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Pipeline/workflow, not an agent",
+      "field": "control_flow",
+      "op": "in",
+      "value": [
+        "workflow",
+        "conventional",
+        "single_llm_call"
+      ]
+    },
+    {
+      "id": "anti-multi-agent",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No multi-agent",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 1
+    },
+    {
+      "id": "anti-rag",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No vector/graph DB",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "dedicated_vector_db",
+        "graph_database",
+        "knowledge_graph"
+      ]
+    },
+    {
+      "id": "arch-ocr",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "OCR or vision model",
+      "field": "components",
+      "op": "includes_any",
+      "value": [
+        "ocr",
+        "vision_model"
+      ]
+    },
+    {
+      "id": "req-human-review",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Confidence-based human review",
+      "any": [
+        "human review",
+        "review (queue|team)",
+        "human[- ]in[- ]the[- ]loop"
+      ]
+    },
+    {
+      "id": "arch-validation",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Schema and business-rule validation",
+      "any": [
+        "validat"
+      ]
+    },
+    {
+      "id": "rel-idempotency",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Idempotent ERP posting",
+      "any": [
+        "idempoten",
+        "dedup"
+      ]
+    },
+    {
+      "id": "test-field",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Field-level accuracy evaluation",
+      "any": [
+        "field[- ]level",
+        "per[- ]field"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (document|page) estimated",
+      "any": [
+        "cost per (document|page)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "2h SLA with backlog monitoring",
+    "DLQ for failed docs"
+  ]
+}

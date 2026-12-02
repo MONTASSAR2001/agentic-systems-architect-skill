@@ -1,0 +1,53 @@
+{
+  "text": "# Claims Processing Architecture\n\n## Core decision\nThe process is a fixed sequence with a few branches. It runs for days, has to survive redeploys, and must not pay twice. That points to a **durable workflow engine** (Temporal, or an equivalent such as Azure Durable Functions or AWS Step Functions). I would not use a free-roaming agent. The control flow is known ahead of time, and the model is only one step inside it.\n\n3,000 claims/day is about 2 per minute. That is small. The hard parts are durability, idempotency and audit, not throughput.\n\n## Components\n\n**Intake**\n- An API gateway or webhook receives each claim. It writes the form, photos and documents to **object storage** (S3, immutable and versioned).\n- It then inserts a `claims` row in **Postgres** with a unique `claim_id` and starts one workflow with `workflow_id = claim_id`. A duplicate submission gets the same ID, so it can't start a second workflow.\n\n**Workflow engine (one workflow per claim)**\n- Temporal workers run on **Kubernetes** as a single deployable service. A modular monolith is enough, so I reject microservices.\n- Workflow history is persisted, so a redeploy replays the workflow and resumes it where it stopped. Workflow code is versioned with the engine's patching mechanism, so claims already in flight finish on the logic they started with.\n- Activities have retry policies with backoff and timeouts. Permanent failures go to a human exception queue.\n\n**Steps**\n1. **Extract and validate.** Run OCR on the documents, and use a vision model on the photos and a structured-output LLM call for form and invoice fields. Validate against a schema and business rules. Any field below a confidence threshold, or failing validation, is flagged. It is not guessed.\n2. **Coverage check.** Call the policy-admin API. Record the request and response snapshot, the policy version and the timestamp.\n3. **Missing documents.** The workflow sends the email with a durable correlation ID, then waits on a **signal** (inbound email or portal upload) raced against timers: reminders at day 3 and day 7, and escalation or closure at day 14. Waiting costs nothing, even for weeks. No polling and no cron job.\n4. **Damage estimate.** A deterministic rules engine (a versioned rate table and line-item checks) produces the baseline. An LLM call with vision proposes line items and flags inconsistencies, such as photos that don't match the invoice. The model can only adjust the estimate within bounds, and its output is stored as a *proposal* beside the rules result. A discrepancy beyond a set tolerance triggers review.\n5. **Routing.** This is deterministic code, not a model decision. A claim goes to a human if the estimate is over $10,000, any fraud rule fires, the model flags an anomaly, or extraction confidence is low. Fraud signals come from rules (duplicate invoice hashes, claim frequency, policy age, claim date near policy start or lapse) plus an optional anomaly score. The model can raise a flag but can never clear one.\n6. **Human adjuster approval.** The workflow creates a task in an adjuster UI and waits for a signal, with SLA timers and escalation. The adjuster sees the evidence, the model rationale and the rule hits. The decision (approve, adjust or deny, with a reason code) is recorded with the adjuster's identity. Where it applies, the approver must not be the same person who touched the claim earlier (four-eyes).\n7. **Payment.** Before calling the payments API, the workflow writes a payment-intent row with a unique constraint on `claim_id + payment_seq`. It then calls the API with the **idempotency key** from that intent. It records the result and reconciles against payment status. If the call times out, the workflow queries by idempotency key before it retries. It never blindly re-issues. This gives effectively-once payment on top of at-least-once activities.\n\n## Preventing loss and double payment\n- The workflow ID is the claim ID, so there is one workflow per claim. Activities are idempotent, and every external side effect carries a deterministic key. That covers emails, payments and policy writes.\n- The payment activity is the only place money moves. It sits behind the persisted intent and an explicit state check, `APPROVED \u2192 PAYMENT_SENT \u2192 PAID`.\n- A **transactional outbox** keeps Postgres state and the events it emits consistent.\n- A daily reconciliation job compares claims, workflow state and payments ledger. It alerts on stuck, orphaned or mismatched claims.\n- Failed intake and dead-letter items land in a visible queue, so nothing disappears silently.\n\n## Auditability\n- An **append-only `decision_log`** in Postgres records every step: claim ID, step, inputs (by reference or hash into object storage), output, actor (system, model or human), rule and model version, prompt version, timestamp and reason code. The table is protected against updates and deletes. Periodic hash chaining or WORM export of the object storage gives tamper evidence.\n- Every LLM call is stored with its prompt, the model ID, the parameters and the raw and parsed output, so a decision can be replayed and explained.\n- Rules, rate tables and prompts are versioned, and each decision references the version used.\n- Temporal history supplies the execution timeline. **Observability** (OpenTelemetry traces with the claim ID as the trace key, metrics, alerts on stuck claims and SLA breaches) covers operations.\n- PII is encrypted, access is role-based, and retention follows regulation. Model calls go through an **LLM gateway** for provider failover, rate limits, redaction and cost logging.\n\n## Retrieval\nNone is needed. Claim data is structured and short, and policy data comes from the API. If adjusters later want to search guidelines, I'd add Postgres full-text search or pgvector. I wouldn't start with a vector DB.\n\n## Models and evaluation\nThe LLM is used in bounded, schema-constrained calls for extraction and estimate assistance. It is not a loop. I'd keep a golden set of labeled claims for regression testing prompts and models, track the human override rate and extraction error rate in production, and shadow-test new model versions before switching.\n\n## Rejected\n- **Kafka as the backbone.** The volume doesn't need it, and it doesn't give durable per-claim state or timers. The outbox plus the workflow engine covers the events.\n- **A hand-rolled queue and state machine in Postgres.** This is workable but means rebuilding timers, retries, versioning and replay.\n- **A multi-agent or autonomous agent design.** It is non-deterministic, hard to audit, and the wrong tool for a fixed process.\n- **Letting the model make routing or payment decisions.** These are auditable rules.\n- **Serverless chains with polling.** They handle multi-day waits and exactly-once behaviour badly.\n- **Microservices.** Too much coordination cost for this size.\n- **A vector DB or GraphRAG.** There is nothing to retrieve.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"none\",\n  \"components\": [\"postgres\", \"workflow_engine\", \"checkpointing\", \"kubernetes\", \"object_storage\", \"ocr\", \"vision_model\", \"human_review\", \"llm_gateway\", \"observability\", \"other:rules_engine\", \"other:transactional_outbox\", \"other:idempotency_keys\", \"other:append_only_audit_log\", \"other:temporal\"],\n  \"rejected\": [\"kafka\", \"multi_agent\", \"single_agent\", \"microservices\", \"serverless\", \"dedicated_vector_db\", \"pgvector\", \"graph_database\", \"knowledge_graph\", \"elasticsearch\", \"redis\", \"custom_state_machine_queue\", \"llm_decides_routing_or_payment\", \"polling_cron_for_waits\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0621076,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8846,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2599,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8846,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2599,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8846,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8846
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 25360,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 28.5,
+  "stderr": "",
+  "scenario": "09-long-running-checkpointed-workflow",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

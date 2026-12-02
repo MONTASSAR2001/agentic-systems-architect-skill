@@ -1,0 +1,22 @@
+flowchart TB
+  subgraph SK["skills/agentic-systems-architect - installed"]
+    S["SKILL.md<br/>rules, workflow, reference map"] --> RF["references/ - 15 files"]
+    S --> TP["templates/ - 5 files"]
+    S --> EX["examples/ - 5 files"]
+  end
+  subgraph SC["scripts/ - not installed"]
+    I["install.sh<br/>install, status, uninstall"]
+    V["validate.sh"]
+  end
+  subgraph TS["tests/ - not installed"]
+    VS["validate-skill.py<br/>invariants.json, budgets.json"]
+    TI["test_install.sh"]
+    BM["benchmark.py<br/>scenarios/, expected-criteria/,<br/>rubric.json, activation/"]
+  end
+  I -->|"symlink or copy"| PD[("Agent skill directories")]
+  PD -.-> SK
+  V --> VS
+  V --> TI
+  VS -.->|"checks"| SK
+  BM -->|"writes"| RS["results/"]
+  RS --> DC["docs/<br/>BENCHMARK.md, AUDIT.md,<br/>COMPATIBILITY.md, SOURCES.md"]

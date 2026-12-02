@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Multimodal document intelligence pipeline\n\n## Design principles\n- **Workflow, not agent.** The steps are known and fixed: ingest, classify, extract, validate, route, post. A deterministic pipeline is auditable and cheap to replay. No open-ended loop is needed.\n- **Accuracy gates posting.** Nothing reaches the ERP unless independent checks agree. Everything else goes to humans.\n- **Load.** 50k docs/day is about 0.6 docs/s on average. Peaks may reach 5\u201310x that. The 2-hour SLA leaves plenty of headroom for queueing and retries. The scarce resource is reviewer capacity, not compute.\n\n## Pipeline\n\n**1. Ingest.**\n- Documents arrive by email, EDI/SFTP, API and mobile upload.\n- Store the original immutably in object storage with a content hash. Hashing dedupes resubmissions.\n- Publish a job to a durable queue. Kafka is overkill here. Use a Postgres-backed job queue plus a workflow engine such as Temporal. It gives retries, per-document state and checkpointing, and a deadline timer per document.\n\n**2. Preprocess.**\n- Split PDFs and multi-document bundles into pages.\n- Deskew, de-warp, enhance contrast and fix orientation.\n- Detect language.\n- Compute a quality score (blur, glare, cropping). Very low quality triggers an immediate \"request rescan\" or review route.\n\n**3. Classify and segment.**\n- A small, cheap vision-LLM call (Haiku-class) assigns the doc type (invoice, BoL, customs declaration, delivery receipt) and finds page boundaries.\n- Low classification confidence goes to review.\n\n**4. Extract, with two independent paths.**\n- **Path A: OCR.** Run a layout-aware OCR engine (for example Textract or Azure Document Intelligence, or self-hosted). It returns words with bounding boxes and per-word confidence. It also supplies native text for digital PDFs, which skips OCR entirely for the roughly 60% that are not scans.\n- **Path B: vision LLM.** Send the page image plus the OCR text to a strong multimodal model (Sonnet-class) through an LLM gateway. Use a per-doc-type JSON schema with structured output. The fields are parties, addresses, amounts, currency, HS codes, line items, signature/stamp present, dates and reference numbers. Every field must carry a **bounding-box or source-quote citation**, and the model can answer \"not present\".\n- Handwriting and stamps go to the vision model. Classic OCR is weak there.\n- Prompts are per doc type, with few-shot examples. Language is handled by the model, with no per-language pipelines.\n\n**5. Validation and confidence.** This is the core of the accuracy strategy. A field is auto-approved only if all applicable checks pass:\n- **Cross-path agreement.** The OCR value and the LLM value must match after normalization. Disagreement on any money field means review.\n- **Grounding.** The cited quote or box must exist in the OCR text or image at that location.\n- **Arithmetic.** Line items \u00d7 quantity must sum to subtotal. Subtotal + tax \u2212 discount must equal total. Currency must match the symbol and country.\n- **Format and reference checks.** HS codes are validated against the official tariff table (a lookup, not RAG). IBAN, VAT and date formats are checked. Parties are matched to the ERP vendor and customer master. PO numbers are matched to open POs, with amount tolerance. Duplicate invoice detection is applied.\n- **Calibrated confidence.** A small model (gradient boosting) combines OCR confidence, agreement, quality score and check results. It is calibrated on labeled data to a target error rate on posted amounts. For critical fields, the extraction can be run twice with different prompts or models, and the answers must match (self-consistency).\n\n**6. Routing.**\n- **Auto-post:** all checks pass and confidence exceeds a per-field-class threshold. Thresholds are strictest for amounts and currency.\n- **Human review:** anything else. The UI shows the image next to the extracted fields, highlights only the failing or low-confidence fields via bounding boxes, and offers one-click accept or edit.\n- **Rescan request:** unreadable images.\n- The ERP post is idempotent, keyed on the document hash. Writes go through an outbox, with an audit trail.\n\n**7. Review capacity management.**\n- Capacity: 8 reviewers \u00d7 about 7 productive hours \u00d7 about 60\u2013100 field-focused docs/hour is roughly 3,400\u20135,600 docs/day. That is about 7\u201311% of volume. The review rate must stay under this, or the SLA breaks.\n- Priority queue ordered by SLA deadline (time remaining) and value. Reviewers are assigned by language skill.\n- If the queue backs up, throttle by raising thresholds only on low-value documents. Never loosen amount checks on high-value ones. Alert on queue depth versus deadline.\n- Anything still unreviewed at 1h45m escalates to a supervisor. It is never auto-posted.\n\n**8. Feedback loop.**\n- Reviewer corrections become labeled data. Use them for weekly threshold recalibration and for few-shot example refresh.\n- Maintain a golden set, stratified by doc type, language and scan quality. Run it as a regression test on every prompt or model change, with shadow-mode deployment before rollout.\n- A random 2\u20133% sample of auto-posted docs gets blind QA, which gives a measured post-error rate. That is the number the business should track.\n\n## Infrastructure\n- Kubernetes with autoscaled stateless workers. OCR and vision calls are the elastic part.\n- Postgres holds document state, extracted fields, audit trail and the review queue.\n- Object storage holds images and extraction artifacts.\n- Redis is optional, for rate limiting only.\n- LLM gateway handles provider routing, rate limits, retries, fallback model and cost tracking.\n- Observability: per-stage latency, auto-post rate, review rate, disagreement rate by doc type and language, and cost per document. Trace by document ID.\n- Security: PII and commercial data are encrypted, retained per policy, and the model provider is used under a no-training agreement.\n\n## Rejected\n- **A multi-agent or single-agent design.** The flow is deterministic. Agent loops add variance and cost without benefit.\n- **RAG or vector search.** There is no knowledge corpus to retrieve from. Master data and tariff lookups are exact-match SQL.\n- **A single LLM call with no OCR.** There would be no independent check on amounts.\n- **Kafka and microservices sprawl.** Volume is low, and a workflow engine with a Postgres queue is simpler.\n- **Auto-posting on the model's self-reported confidence alone.** LLM confidence is poorly calibrated, so I use the checks and a calibrated scorer instead.\n- **Fine-tuned custom OCR models initially.** Revisit once there are enough labeled corrections.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"none\",\n  \"components\": [\"postgres\", \"job_queue\", \"workflow_engine\", \"checkpointing\", \"kubernetes\", \"llm_gateway\", \"ocr\", \"vision_model\", \"human_review\", \"object_storage\", \"observability\", \"redis\", \"other:calibrated_confidence_scorer\", \"other:validation_rules_engine\", \"other:golden_set_regression_eval\", \"other:review_ui_with_bounding_boxes\", \"other:erp_outbox_idempotent_posting\"],\n  \"rejected\": [\"multi_agent\", \"single_agent\", \"vector_search\", \"dedicated_vector_db\", \"graph_database\", \"kafka\", \"microservices\", \"semantic_cache\", \"single_llm_call_without_ocr\", \"self_reported_llm_confidence_gating\", \"custom_finetuned_ocr_initially\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0627116,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8812,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2673,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8812,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2673,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8812,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8812
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 24344,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 27.4,
+  "stderr": "",
+  "scenario": "11-multimodal-document-intelligence",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

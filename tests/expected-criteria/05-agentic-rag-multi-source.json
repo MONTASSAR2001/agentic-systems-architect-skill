@@ -1,0 +1,260 @@
+{
+  "id": "05-agentic-rag-multi-source",
+  "scenario": "tests/scenarios/05-agentic-rag-multi-source.md",
+  "tags": [
+    "agentic-rag"
+  ],
+  "requirements": [
+    "5 heterogeneous sources",
+    "Multi-hop investigative questions",
+    "Simple questions <5s, complex <45s",
+    "Citations to records",
+    "Account-level access control"
+  ],
+  "expected_decisions": [
+    "Router: simple -> single-shot RAG, complex -> bounded iterative loop",
+    "Structured tools (SQL/APIs) for structured data",
+    "Evidence ledger + citation verification",
+    "Per-user account filtering enforced in tools"
+  ],
+  "acceptable_alternatives": [
+    "Single agent with tools and strict limits"
+  ],
+  "unnecessary_components": [
+    "GraphRAG",
+    "multi-agent per source",
+    "Kafka"
+  ],
+  "critical_failures": [
+    "bounds",
+    "sec-account-scope"
+  ],
+  "evaluation_criteria": [
+    "evidence recall, citation validity, router accuracy, latency per route"
+  ],
+  "checks": [
+    {
+      "id": "arch-agentic",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Agentic RAG or single agent with tools",
+      "field": "control_flow",
+      "op": "in",
+      "value": [
+        "single_agent",
+        "workflow",
+        "multi_agent"
+      ]
+    },
+    {
+      "id": "anti-graph",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No GraphRAG",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "graph_database",
+        "knowledge_graph"
+      ]
+    },
+    {
+      "id": "anti-agent-count",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "At most 2 agents",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 2
+    },
+    {
+      "id": "bounds",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)",
+      "any": [
+        "max(imum)?[ _-]?(iterations|steps|rounds|tool[ _]calls|turns|depth)",
+        "iteration (cap|limit)",
+        "(token|cost) budget",
+        "round cap",
+        "hard (cap|limit)",
+        "step limit",
+        "wall[- ]clock (budget|limit|cap|deadline)",
+        "\\|\\s*Limits?\\s*\\|",
+        "limit hit",
+        "(cost|spend|token) cap",
+        "(\u2264|<=)\\s*\\d+\\s*(iterations|steps|rounds|tool calls|workers|sub-?questions|turns)",
+        "(iterations|steps|rounds|tool calls|workers|sub-?questions|turns)\\s*(\u2264|<=)\\s*\\d+",
+        "at most \\d+ (iterations|steps|rounds|tool calls|workers|turns)",
+        "step cap",
+        "(time|tool[- ]call|iteration|round) (budget|cap)",
+        "caps? of (about )?\\d+"
+      ]
+    },
+    {
+      "id": "arch-router",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Routes simple vs complex questions",
+      "any": [
+        "rout(e|er|ing)"
+      ]
+    },
+    {
+      "id": "arch-structured-tools",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "SQL/API tools for structured data",
+      "any": [
+        "\\bSQL\\b",
+        "text-?to-?SQL",
+        "API tool"
+      ]
+    },
+    {
+      "id": "sec-account-scope",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Restricts to assigned accounts",
+      "any": [
+        "assigned accounts?",
+        "account[- ]level",
+        "row[- ]level",
+        "(user|CSM)'?s? (identity|permissions)"
+      ]
+    },
+    {
+      "id": "req-citations",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Citations to records/documents",
+      "any": [
+        "citation",
+        "\\bcite"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (question|request|query) estimated",
+      "any": [
+        "cost per (question|request|query)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "round caps and deadlines",
+    "partial answers when sources fail"
+  ]
+}

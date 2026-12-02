@@ -1,0 +1,3 @@
+# Scenario 08: High-concurrency AI SaaS
+
+A startup runs an AI writing assistant SaaS (rewrite, summarize, tone adjustment, and "chat with your document" for uploaded files up to 50 pages). 60,000 daily active users across ~4,000 tenant workspaces, peak ~350 requests/second during business hours in US and EU, with large bursts after marketing emails. Paid tiers have usage quotas. Target: time-to-first-token under 1 second p95 for rewrite/summarize, streaming responses. EU tenants require EU data residency. Gross margin is under pressure: model cost per request must drop by about 30% without a noticeable quality loss. The team is 12 engineers and already runs on Kubernetes with Postgres. Design (or redesign) the architecture.

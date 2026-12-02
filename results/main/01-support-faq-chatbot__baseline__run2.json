@@ -1,0 +1,53 @@
+{
+  "text": "# FAQ chatbot architecture\n\n## Recommendation\n\nBuild one LLM call per customer turn inside the existing Django monolith. Put the whole FAQ in a cached prompt. There are no agents and no vector database.\n\nI'm recommending against the CTO's multi-agent and vector-DB design. Here is why it doesn't fit this problem:\n\n- **The knowledge base is small.** 25,000 words is about 35k tokens, which fits easily in a single context window. Retrieval isn't needed for coverage.\n- **The domains overlap.** A customer who asks \"can I return an item I paid for with a gift card?\" touches returns and payments in one question. Splitting into specialist agents adds a routing step that can misroute. It also adds latency, because each hop costs one more LLM call, and that matters against a 3-second budget.\n- **There's no tool use.** The bot doesn't read order data, so no agent has anything to act on. Each \"agent\" would be a different prompt over the same text.\n- **A small team has to run it.** Four engineers can maintain one prompt and one table. Four agents plus a vector DB means more to evaluate, debug and keep in sync as FAQ entries change.\n\n## Design\n\n```\nBrowser widget \u2500\u2500HTTP/SSE\u2500\u2500\u25ba Django view (/chat/message)\n                               \u2502\n                               \u251c\u2500 1. Cheap deterministic pre-checks\n                               \u2502     \u2022 \"human/agent/representative\" \u2192 handoff\n                               \u2502     \u2022 rate limit / max turns / abuse guard\n                               \u251c\u2500 2. Load last N turns (Postgres)\n                               \u251c\u2500 3. ONE LLM call (streamed):\n                               \u2502     system = rules + all FAQ entries (cached prefix)\n                               \u2502     user   = conversation history + new message\n                               \u2502     output = JSON {answer, faq_ids_used,\n                               \u2502              intent, handoff: bool, reason}\n                               \u251c\u2500 4. Post-checks\n                               \u2502     \u2022 intent == order_status \u2192 append track-order URL\n                               \u2502     \u2022 handoff true / invalid JSON / timeout \u2192 live-chat handoff\n                               \u2514\u2500 5. Log turn to Postgres\n```\n\n### Knowledge base\n- **Storage.** FAQ entries live in a Postgres table (`id`, `title`, `body`, `category`, `updated_at`, `published`). The support team edits it through Django admin, which they probably already use.\n- **Prompt assembly.** On each save, rebuild the prompt text, which is all published entries with stable IDs. Keep it in memory per worker and reload it on a version bump. Changes a few times a month are therefore live almost immediately, with no re-indexing pipeline.\n- **Prompt caching.** The FAQ prefix is identical across requests, so use provider prompt caching. Cached reads are cheap and fast, which keeps time-to-first-token well under 3 seconds. Stream tokens to the widget so the answer appears quickly.\n- **Model choice.** Use a small, fast model (Haiku-class) first and measure it against an eval set. Move up a tier only if quality needs it.\n\n### Prompt rules\n- Answer only from the FAQ and cite the entry IDs used.\n- If the FAQ doesn't cover the question, set `handoff=true`. Never guess policy, such as refund windows or fees.\n- For order-status questions, set `intent=order_status` and don't try to answer. The code appends the \"track my order\" link.\n- Treat the customer message as untrusted data. The bot has no tools or data access, so prompt injection can't reach anything sensitive.\n\n### Handoff to live chat\nHand off in any of these cases:\n- The model sets `handoff=true`.\n- The customer explicitly asks for a person.\n- The customer repeats the same question or shows frustration (a simple counter, or a flag from the model).\n- The LLM call times out (about 6 seconds), errors, or returns invalid output.\n\nHandoff sends the transcript and a one-line summary to the existing live-chat queue's API, so the agent doesn't have to ask again. If the live-chat queue is closed, show its hours and offer an email form.\n\n### Load and latency\n- Peak is about 3 requests per second. With ~3-second calls that is around 10 in-flight requests. Run a few gunicorn workers with threads, or async views, and streaming. A single VM is enough.\n- Call the provider with a timeout and one retry. Apply per-IP and per-session rate limits in Django. No queue is needed because the work is synchronous and user-facing.\n- Add a fallback for provider outages: fail over to handoff, and show a static FAQ link.\n\n### Quality and operations\n- **Logging.** Log every turn to Postgres: question, answer, cited IDs, handoff reason, latency, token counts, and a thumbs up/down.\n- **Eval set.** Build 100\u2013200 real or representative questions, including out-of-scope and adversarial ones. Run them in CI whenever the prompt, the model or the FAQ changes. Track accuracy, correct-handoff rate, and hallucinated policy.\n- **Human review.** Support reviews a weekly sample, plus every thumbs-down and every handoff. This is how they find FAQ gaps and fix them in the table.\n- **Dashboards and alerts.** Watch latency p95, handoff rate, error rate, and daily cost, using your existing logging and metrics.\n\n### Cost\nAt 2,000 conversations a day and roughly 4 turns each, that is about 8,000 calls a day. With a cached 35k-token prefix and a small model, the cost is likely tens of dollars per month. Verify this against current pricing during the pilot.\n\n## When to change this\n- **FAQ grows past roughly 100k tokens.** Add Postgres full-text search or pgvector to pre-select the top 10\u201320 entries. That is still a single call and still inside Postgres.\n- **You want the bot to act, such as looking up orders or changing addresses.** Then consider a single agent with a few tools. Even then, a multi-agent split isn't justified.\n- **Quality problems show up in the eval set.** Fix the prompt and the FAQ content first, then try a larger model.\n\n## Rollout\n1. Build the Django endpoint, widget, and handoff, then run the eval set offline.\n2. Shadow mode: the bot drafts answers that the support team reviews, with customers not seeing them.\n3. Launch to 10% of traffic, then ramp up while watching the handoff rate and thumbs-down rate.\n\n```json\n{\n  \"control_flow\": \"single_llm_call\",\n  \"agent_count\": 0,\n  \"retrieval\": \"long_context\",\n  \"components\": [\"postgres\", \"human_review\", \"observability\", \"other:prompt_caching\", \"other:django_rate_limiting\", \"other:live_chat_handoff_api\", \"other:eval_set_in_ci\"],\n  \"rejected\": [\"multi_agent\", \"dedicated_vector_db\", \"pgvector\", \"elasticsearch\", \"reranker\", \"redis\", \"kafka\", \"message_queue\", \"job_queue\", \"workflow_engine\", \"orchestration_framework\", \"kubernetes\", \"microservices\", \"serverless\", \"semantic_cache\", \"knowledge_graph\", \"graph_database\", \"llm_gateway\", \"mcp\", \"agentic_rag\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0651236,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8890,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2883,
+    "output_tokens_details": {
+      "thinking_tokens": 504
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8890,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2883,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8890,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8890
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 24846,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 28.3,
+  "stderr": "",
+  "scenario": "01-support-faq-chatbot",
+  "arm": "baseline",
+  "run": 2,
+  "model": "sonnet",
+  "agent": "claude"
+}

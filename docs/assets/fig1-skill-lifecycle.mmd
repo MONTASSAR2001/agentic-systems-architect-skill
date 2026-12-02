@@ -1,0 +1,8 @@
+flowchart TD
+  A["User request<br/>e.g. design a RAG system"] --> B["Discovery<br/>name + description listed at session start"]
+  B --> C{"Activation"}
+  C -->|"automatic: request matches description"| D["Load SKILL.md<br/>rules, workflow, escalation ladder, limits"]
+  C -->|"manual: slash command"| D
+  D --> E["Select references<br/>anti-overengineering.md + 1-2 pattern references"]
+  E --> F["Architecture analysis<br/>requirements, ladder, review, plan"]
+  F --> G["Deliverables<br/>proposal, decision records, limits, eval plan, next steps"]

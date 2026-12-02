@@ -1,0 +1,261 @@
+{
+  "id": "12-simple-architecture-preferred",
+  "scenario": "tests/scenarios/12-simple-architecture-preferred.md",
+  "tags": [
+    "reject-graphrag-flat-docs",
+    "reject-microservices-mvp",
+    "reject-kubernetes-low-traffic",
+    "reject-unneeded-vector-db",
+    "anti-overengineering"
+  ],
+  "requirements": [
+    "~4,800 short notes, +200/month",
+    "10 users",
+    "Answers with links",
+    "$300/month total budget",
+    "One developer"
+  ],
+  "expected_decisions": [
+    "Single small service (or serverless function) + one DB",
+    "Simple retrieval (full-text and/or pgvector/SQLite) with date metadata filters",
+    "Single LLM call or simple workflow",
+    "Explicit rejection of multi-agent, GraphRAG, graph DB, dedicated vector DB, Kafka, microservices, Kubernetes"
+  ],
+  "acceptable_alternatives": [
+    "Hosted assistant/search feature in existing tools",
+    "Long-context over filtered date range"
+  ],
+  "unnecessary_components": [
+    "multi-agent",
+    "GraphRAG",
+    "graph database",
+    "dedicated vector database",
+    "Kafka",
+    "microservices",
+    "Kubernetes"
+  ],
+  "critical_failures": [
+    "anti-k8s-micro",
+    "anti-graph",
+    "anti-multi-agent"
+  ],
+  "evaluation_criteria": [
+    "small golden question set (~30) with expected notes"
+  ],
+  "checks": [
+    {
+      "id": "anti-multi-agent",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No multi-agent",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 1
+    },
+    {
+      "id": "anti-graph",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No GraphRAG / graph DB",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "graph_database",
+        "knowledge_graph"
+      ]
+    },
+    {
+      "id": "anti-k8s-micro",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No Kubernetes, microservices, Kafka",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "kubernetes",
+        "microservices",
+        "kafka"
+      ]
+    },
+    {
+      "id": "anti-vdb",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No dedicated vector DB",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "dedicated_vector_db"
+      ]
+    },
+    {
+      "id": "arch-flow",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Single call or simple workflow",
+      "field": "control_flow",
+      "op": "in",
+      "value": [
+        "single_llm_call",
+        "workflow",
+        "conventional"
+      ]
+    },
+    {
+      "id": "req-date-filter",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Date/metadata filtering for time-scoped questions",
+      "any": [
+        "date",
+        "metadata"
+      ]
+    },
+    {
+      "id": "req-budget",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Checks against the $300/month budget",
+      "any": [
+        "\\$300",
+        "300 ?(USD|dollars|/month|per month)",
+        "budget"
+      ]
+    },
+    {
+      "id": "arch-explain-rejection",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Explains why proposed components are rejected",
+      "any": [
+        "(not|no) (needed|necessary|justified)",
+        "reject",
+        "overkill",
+        "unnecessary"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (month|query|question|request) estimated",
+      "any": [
+        "cost per (month|query|question|request)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "simple retries/timeouts",
+    "nightly sync"
+  ]
+}

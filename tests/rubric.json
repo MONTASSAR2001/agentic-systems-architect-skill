@@ -1,0 +1,15 @@
+{
+  "_comment": "Scoring rubric. Each scenario's checks map to a dimension; dimension score = weight x (passed checks / total checks in that dimension). Scenarios with no checks in a dimension get that dimension's weight redistributed proportionally over the others. A triggered critical failure caps the scenario score at 40.",
+  "dimensions": {
+    "architecture_correctness": {"weight": 20, "label": "Architecture correctness"},
+    "requirements_coverage":    {"weight": 15, "label": "Requirements coverage"},
+    "anti_overengineering":     {"weight": 15, "label": "Anti-overengineering"},
+    "reliability":              {"weight": 10, "label": "Reliability"},
+    "performance":              {"weight": 10, "label": "Performance"},
+    "security":                 {"weight": 10, "label": "Security"},
+    "testing":                  {"weight": 10, "label": "Testing and evaluation"},
+    "maintainability":          {"weight": 5,  "label": "Maintainability"},
+    "cost":                     {"weight": 5,  "label": "Cost awareness"}
+  },
+  "critical_failure_cap": 40
+}

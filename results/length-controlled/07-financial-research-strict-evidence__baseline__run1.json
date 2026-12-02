@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Evidence-Bound Financial Research Assistant\n\n## Design principles\n1. **Numbers come from structured data, never from the LLM's memory or arithmetic.** The LLM chooses which queries to run. Deterministic code fetches values and computes derived figures such as margins and growth rates.\n2. **Every claim cites a source ID.** Citations are validated by code after generation.\n3. **Abstention is a first-class output.** A missing quarter or transcript is reported as missing, with no estimate.\n4. **There is no recommendation path.** This is enforced by prompt, output classifier, and schema.\n\n## Control flow: bounded single agent\nThe assistant uses one tool-calling agent loop with a hard cap of about 12 steps. Questions are open-ended, and a fixed pipeline would not cover them. Examples are \"compare X and Y\", \"what changed in segment reporting\", and \"what did they say about pricing\". The agent decides which tools to call and whether to retry a failed retrieval. Parallel fan-out through multi-agent orchestration isn't needed: the 60-second budget is generous, and the sub-tasks (XBRL lookup and transcript search) are just tool calls. Surrounding the agent is a deterministic workflow: input guard, agent loop, verifier, then audit write.\n\n### Request path\n1. **Gateway and auth.** The firm's SSO identifies the analyst. The request is assigned a trace ID. An LLM gateway handles model routing, rate limits, and logging.\n2. **Input guard.** A small classifier flags requests for recommendations, such as \"should I buy\". These get a refusal with an offer to supply facts instead. Entity resolution maps company names to CIK or ticker.\n3. **Agent loop** with these tools:\n   - `get_financials(cik, concepts, periods)` queries normalized XBRL facts in Postgres. It returns values with accession number, concept, context, unit, and filing URL. Segment data uses XBRL dimensional facts.\n   - `compute(metric, inputs)` is a deterministic calculator. Operating margin is operating income divided by revenue, with inputs referenced by fact ID. The LLM never does arithmetic.\n   - `search_text(query, cik, doc_types, date_range)` runs hybrid search over filing sections (MD&A, notes, risk factors, 8-K exhibits) and transcript chunks. It returns passages with passage IDs, speaker, section, and offsets.\n   - `get_document_section(doc_id, section)` fetches full sections when a snippet is not enough.\n   - `market_data(...)` wraps the licensed API. Its results are tagged with vendor, timestamp, and request ID as their source.\n   - `list_available_periods(cik)` returns what is actually ingested. This lets the agent determine that \"8 quarters\" is only 6, so it can say so.\n4. **Verifier (deterministic, with an LLM check).**\n   - Every number in the draft must map to a fact ID or compute-result ID. Every quote must match a passage verbatim, checked by string match.\n   - Qualitative claims, such as \"management said pricing was a tailwind\", get an LLM entailment check against the cited passage, run with a separate prompt.\n   - Failures trigger one repair attempt. If that fails, the unsupported claim is removed or replaced with \"not available in the indexed sources\".\n   - An output filter blocks recommendation-like language, such as price targets, buy/sell/hold, or \"attractive\".\n5. **Response.** The answer is rendered with inline citations. Each citation links to the filing or transcript at the passage, with a highlighted span. The answer also includes a \"data coverage\" footer listing the periods and documents used and any gaps.\n\n## Data layer\n- **Ingestion pipeline.** It pulls from SEC EDGAR (10-K, 10-Q, 8-K, XBRL Financial Statement datasets or the Company Facts API) and the transcript vendor feed. A job queue and a scheduled workflow handle polling, with retries and idempotent upserts. Raw documents are stored immutably in **object storage** (versioned, with hashes). This matters because restated filings and 10-K/A amendments must be traceable to the exact version cited.\n- **Postgres** holds three kinds of data:\n  - A normalized XBRL facts table with company, concept, period, dimensions, value, unit, accession, and amendment flag. Restatements are kept as bitemporal records.\n  - Document and chunk metadata.\n  - Audit logs.\n- **Chunking** is structure-aware. Filings are split by Item and section. Transcripts are split by speaker turn, and prepared remarks are kept separate from Q&A. Each chunk keeps stable IDs and character offsets back to the source.\n- **Retrieval** is hybrid. It combines Postgres full-text search (BM25-style, good for exact terms like \"pricing\" or \"ASP\") with **pgvector** embeddings, fused by reciprocal rank fusion, then reranked with a cross-encoder reranker. Metadata filters on company, document type, and date are applied up front. Keeping it all in Postgres means one system to secure, back up, and audit for 40 users. Elasticsearch and a dedicated vector DB aren't needed at this scale.\n- **Semantic cache: rejected.** A stale or near-match cached answer is an evidence risk. Only exact-match caching of tool results keyed on the immutable doc version is safe.\n\n## Compliance and audit\n- Each query writes an append-only record containing the user, timestamp, the full prompt, model and prompt versions, every tool call and result (fact and passage IDs plus hashes), the draft, verifier outcomes, the final answer, and the data snapshot version.\n- Records are stored in WORM object storage (S3 Object Lock in compliance mode) with a 7-year retention. Postgres keeps an index for search. Because source docs are versioned and immutable, any answer can be replayed and checked years later.\n- Access to audit data is role-restricted. PII and MNPI handling follow firm policy. Enterprise API terms exclude training on firm data.\n- **Observability** covers traces, latency, abstention rate, verifier failure rate, and citation click-through.\n- **Human review** is sampled. Compliance reviews a random share of answers plus all verifier-flagged ones. Analysts have a \"report issue\" button. A regression suite of golden questions with known answers runs on every prompt or model change.\n\n## Deployment\nRun it as a small containerized service (API, worker, Postgres, object storage) on the firm's existing cloud platform. Kubernetes, microservices, and Kafka would be over-engineering for 40 users. Use a managed Postgres.\n\n## Key risks and mitigations\n- **XBRL tag inconsistency across companies and periods** (custom extensions, changed tags). Keep a concept-mapping layer. When the mapping is ambiguous, show the tag used and flag it.\n- **Restated figures.** Default to the latest-filed value and show the original value if it differs.\n- **Fiscal vs calendar quarters.** Use each company's fiscal period from the filing's DEI data.\n- **Transcript licensing and accuracy.** Show the vendor and version, and cite the speaker.\n\n```json\n{\n  \"control_flow\": \"single_agent\",\n  \"agent_count\": 1,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"job_queue\", \"object_storage\", \"llm_gateway\", \"observability\", \"human_review\", \"workflow_engine\", \"other:citation_verifier\", \"other:deterministic_calculator\", \"other:xbrl_facts_table\", \"other:worm_audit_log\", \"other:input_output_guardrails\"],\n  \"rejected\": [\"multi_agent\", \"elasticsearch\", \"dedicated_vector_db\", \"graph_database\", \"knowledge_graph\", \"graphrag\", \"semantic_cache\", \"kafka\", \"kubernetes\", \"microservices\", \"long_context\", \"LLM arithmetic\", \"redis\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.06293760000000001,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8871,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2672,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8871,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2672,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8871,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8871
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 24438,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 27.4,
+  "stderr": "",
+  "scenario": "07-financial-research-strict-evidence",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

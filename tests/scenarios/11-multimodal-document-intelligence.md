@@ -1,0 +1,3 @@
+# Scenario 11: Multimodal document intelligence
+
+A logistics company receives ~50,000 documents per day: invoices, bills of lading, customs declarations, and delivery receipts. About 40% are scans or phone photos, some with handwriting and stamps, in English, French, German, and Spanish. They need structured fields (parties, addresses, amounts, currencies, HS codes, line items, signatures present) extracted into their ERP within 2 hours of receipt. Wrong amounts posted to the ERP are expensive; the business prefers routing uncertain documents to a human review team (8 reviewers) over posting errors. Design the architecture.

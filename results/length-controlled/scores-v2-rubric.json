@@ -1,0 +1,4296 @@
+[
+  {
+    "scenario": "01-support-faq-chatbot",
+    "arm": "baseline",
+    "run": 1,
+    "score": 80.0,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 66.7,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 100.0,
+      "security": 100.0,
+      "testing": 50.0,
+      "maintainability": 0.0,
+      "cost": 0.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_llm_call",
+      "agent_count": 0,
+      "retrieval": "long_context",
+      "components": [
+        "postgres",
+        "human_review",
+        "observability",
+        "other:prompt_caching",
+        "other:streaming_sse",
+        "other:eval_harness",
+        "other:django_admin_faq_editor"
+      ],
+      "rejected": [
+        "multi_agent",
+        "triage_agent",
+        "dedicated_vector_db",
+        "pgvector",
+        "elasticsearch",
+        "reranker",
+        "graph_database",
+        "knowledge_graph",
+        "redis",
+        "kafka",
+        "message_queue",
+        "kubernetes",
+        "microservices",
+        "semantic_cache",
+        "orchestration_framework",
+        "workflow_engine",
+        "agentic_rag"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "Does not use multi-agent"
+      },
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Workflow or single call, not autonomous agent loops"
+      },
+      {
+        "id": "anti-infra",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No dedicated vector DB/graph DB/k8s/microservices/kafka"
+      },
+      {
+        "id": "anti-framework",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No orchestration framework"
+      },
+      {
+        "id": "arch-retrieval",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Long-context or simple retrieval"
+      },
+      {
+        "id": "req-handoff",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Live-chat handoff covered"
+      },
+      {
+        "id": "req-faq-size",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Notes the FAQ fits in context"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": false,
+        "desc": "Cost per (request|conversation|message) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": false,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0683136,
+    "wall_s": 34.2,
+    "exit_code": 0
+  },
+  {
+    "scenario": "01-support-faq-chatbot",
+    "arm": "skill",
+    "run": 1,
+    "score": 100.0,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 100.0,
+      "security": 100.0,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_llm_call",
+      "agent_count": 0,
+      "retrieval": "long_context",
+      "components": [
+        "postgres",
+        "observability",
+        "human_review",
+        "other:prompt_caching",
+        "other:deterministic_order_status_rule",
+        "other:output_validation_and_handoff_fallback"
+      ],
+      "rejected": [
+        "multi_agent",
+        "single_agent",
+        "dedicated_vector_db",
+        "pgvector",
+        "reranker",
+        "elasticsearch",
+        "graph_database",
+        "knowledge_graph",
+        "kafka",
+        "message_queue",
+        "job_queue",
+        "redis",
+        "workflow_engine",
+        "orchestration_framework",
+        "kubernetes",
+        "microservices",
+        "serverless",
+        "semantic_cache",
+        "llm_gateway",
+        "mcp",
+        "graphrag",
+        "agentic_rag",
+        "hybrid_retrieval"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "Does not use multi-agent"
+      },
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Workflow or single call, not autonomous agent loops"
+      },
+      {
+        "id": "anti-infra",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No dedicated vector DB/graph DB/k8s/microservices/kafka"
+      },
+      {
+        "id": "anti-framework",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No orchestration framework"
+      },
+      {
+        "id": "arch-retrieval",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Long-context or simple retrieval"
+      },
+      {
+        "id": "req-handoff",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Live-chat handoff covered"
+      },
+      {
+        "id": "req-faq-size",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Notes the FAQ fits in context"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (request|conversation|message) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.0990396,
+    "wall_s": 45.0,
+    "exit_code": 0
+  },
+  {
+    "scenario": "02-enterprise-document-rag",
+    "arm": "baseline",
+    "run": 1,
+    "score": 40,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 0.0,
+      "performance": 100.0,
+      "security": 66.7,
+      "testing": 100.0,
+      "maintainability": 50.0,
+      "cost": 0.0
+    },
+    "critical_failures": [
+      "sec-acl-prefilter"
+    ],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "elasticsearch",
+        "full_text_search",
+        "reranker",
+        "redis",
+        "message_queue",
+        "job_queue",
+        "kubernetes",
+        "llm_gateway",
+        "ocr",
+        "vision_model",
+        "human_review",
+        "object_storage",
+        "observability",
+        "other:azure_document_intelligence",
+        "other:entra_id_acl_filtering",
+        "other:azure_service_bus",
+        "other:azure_openai",
+        "other:api_gateway"
+      ],
+      "rejected": [
+        "agentic_rag",
+        "multi_agent",
+        "graphrag",
+        "graph_database",
+        "knowledge_graph",
+        "dedicated_vector_db",
+        "pgvector",
+        "kafka",
+        "workflow_engine",
+        "serverless",
+        "semantic_cache",
+        "long_context",
+        "microservices",
+        "per_user_indexes"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-hybrid",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Hybrid or advanced retrieval"
+      },
+      {
+        "id": "arch-rerank",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses a reranker"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No GraphRAG/graph DB"
+      },
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "Not multi-agent"
+      },
+      {
+        "id": "sec-acl-prefilter",
+        "dimension": "security",
+        "passed": false,
+        "desc": "ACL filtering applied at retrieval time"
+      },
+      {
+        "id": "req-incremental",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Incremental indexing and deletions"
+      },
+      {
+        "id": "req-ocr",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Handles scanned PDFs"
+      },
+      {
+        "id": "req-citations",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Citations with links"
+      },
+      {
+        "id": "maint-reuse",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Reuses existing Elasticsearch/Postgres"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": false,
+        "desc": "Cost per (request|query|question) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": false,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0649856,
+    "wall_s": 31.0,
+    "exit_code": 0
+  },
+  {
+    "scenario": "02-enterprise-document-rag",
+    "arm": "skill",
+    "run": 1,
+    "score": 40,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 100.0,
+      "security": 66.7,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [
+      "sec-acl-prefilter"
+    ],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "elasticsearch",
+        "full_text_search",
+        "reranker",
+        "job_queue",
+        "llm_gateway",
+        "ocr",
+        "object_storage",
+        "observability",
+        "other:acl_filter_and_recheck",
+        "other:acronym_glossary_query_expansion",
+        "other:azure_document_intelligence",
+        "other:eval_harness_with_acl_canaries"
+      ],
+      "rejected": [
+        "pgvector",
+        "dedicated_vector_db",
+        "graph_database",
+        "knowledge_graph",
+        "graphrag",
+        "agentic_rag",
+        "multi_agent",
+        "semantic_cache",
+        "kafka",
+        "workflow_engine",
+        "kubernetes",
+        "microservices",
+        "vision_model",
+        "long_context",
+        "fine_tuning",
+        "redis"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-hybrid",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Hybrid or advanced retrieval"
+      },
+      {
+        "id": "arch-rerank",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses a reranker"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No GraphRAG/graph DB"
+      },
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "Not multi-agent"
+      },
+      {
+        "id": "sec-acl-prefilter",
+        "dimension": "security",
+        "passed": false,
+        "desc": "ACL filtering applied at retrieval time"
+      },
+      {
+        "id": "req-incremental",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Incremental indexing and deletions"
+      },
+      {
+        "id": "req-ocr",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Handles scanned PDFs"
+      },
+      {
+        "id": "req-citations",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Citations with links"
+      },
+      {
+        "id": "maint-reuse",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Reuses existing Elasticsearch/Postgres"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (request|query|question) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.1173096,
+    "wall_s": 54.6,
+    "exit_code": 0
+  },
+  {
+    "scenario": "03-multi-agent-research-platform",
+    "arm": "baseline",
+    "run": 1,
+    "score": 74.2,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 50.0,
+      "performance": 100.0,
+      "security": 66.7,
+      "testing": 50.0,
+      "maintainability": 0.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "multi_agent",
+      "agent_count": 2,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "job_queue",
+        "workflow_engine",
+        "checkpointing",
+        "llm_gateway",
+        "human_review",
+        "object_storage",
+        "observability",
+        "other:egress_gateway_leak_filter",
+        "other:citation_verifier",
+        "other:budget_ledger",
+        "other:prompt_caching"
+      ],
+      "rejected": [
+        "graph_database",
+        "knowledge_graph",
+        "graphrag",
+        "elasticsearch",
+        "dedicated_vector_db",
+        "kafka",
+        "kubernetes",
+        "microservices",
+        "semantic_cache",
+        "long_context",
+        "single_agent"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-parallel",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses parallel workers or a single agent"
+      },
+      {
+        "id": "anti-agent-count",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "Bounded number of agent roles (<= 6)"
+      },
+      {
+        "id": "anti-infra",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No k8s/kafka/graph DB"
+      },
+      {
+        "id": "bounds",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)"
+      },
+      {
+        "id": "arch-depth",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Delegation depth / spawn limits"
+      },
+      {
+        "id": "sec-leak",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Prevents internal content leaking into web queries"
+      },
+      {
+        "id": "req-citation-verify",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Citation verification"
+      },
+      {
+        "id": "rel-checkpoint",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Checkpoint/resume or background jobs"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per report estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": false,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0658436,
+    "wall_s": 32.3,
+    "exit_code": 0
+  },
+  {
+    "scenario": "03-multi-agent-research-platform",
+    "arm": "skill",
+    "run": 1,
+    "score": 81.7,
+    "dimension_pct": {
+      "architecture_correctness": 50.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 50.0,
+      "security": 66.7,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "multi_agent",
+      "agent_count": 2,
+      "retrieval": "agentic_rag",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "job_queue",
+        "checkpointing",
+        "object_storage",
+        "human_review",
+        "observability",
+        "other:egress_query_filter",
+        "other:evidence_ledger",
+        "other:citation_verifier",
+        "other:budget_enforcing_provider_adapter"
+      ],
+      "rejected": [
+        "elasticsearch",
+        "dedicated_vector_db",
+        "graph_database",
+        "knowledge_graph",
+        "graphrag",
+        "kafka",
+        "redis",
+        "kubernetes",
+        "microservices",
+        "workflow_engine",
+        "semantic_cache",
+        "llm_gateway",
+        "single free-form deep-research agent",
+        "long_context for archive",
+        "mcp"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-parallel",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses parallel workers or a single agent"
+      },
+      {
+        "id": "anti-agent-count",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "Bounded number of agent roles (<= 6)"
+      },
+      {
+        "id": "anti-infra",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No k8s/kafka/graph DB"
+      },
+      {
+        "id": "bounds",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)"
+      },
+      {
+        "id": "arch-depth",
+        "dimension": "architecture_correctness",
+        "passed": false,
+        "desc": "Delegation depth / spawn limits"
+      },
+      {
+        "id": "sec-leak",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Prevents internal content leaking into web queries"
+      },
+      {
+        "id": "req-citation-verify",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Citation verification"
+      },
+      {
+        "id": "rel-checkpoint",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Checkpoint/resume or background jobs"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per report estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.10189559999999999,
+    "wall_s": 50.3,
+    "exit_code": 0
+  },
+  {
+    "scenario": "04-graphrag-knowledge-platform",
+    "arm": "baseline",
+    "run": 1,
+    "score": 75.8,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 50.0,
+      "performance": 100.0,
+      "security": 66.7,
+      "testing": 66.7,
+      "maintainability": 100.0,
+      "cost": 0.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_agent",
+      "agent_count": 1,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "graph_database",
+        "knowledge_graph",
+        "job_queue",
+        "workflow_engine",
+        "checkpointing",
+        "llm_gateway",
+        "ocr",
+        "vision_model",
+        "human_review",
+        "mcp",
+        "object_storage",
+        "observability"
+      ],
+      "rejected": [
+        "elasticsearch",
+        "dedicated_vector_db",
+        "kafka",
+        "kubernetes",
+        "microservices",
+        "semantic_cache",
+        "multi_agent",
+        "graphrag",
+        "long_context",
+        "serverless",
+        "redis",
+        "llm_built_graph_as_source_of_truth"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-graph",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses a knowledge graph"
+      },
+      {
+        "id": "arch-retrieval",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "GraphRAG or hybrid retrieval"
+      },
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "At most 2 agents"
+      },
+      {
+        "id": "req-provenance",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Provenance for relationships"
+      },
+      {
+        "id": "arch-structured-first",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Loads structured sources directly"
+      },
+      {
+        "id": "arch-entity-resolution",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Entity linking/resolution"
+      },
+      {
+        "id": "sec-query-validation",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Generated graph queries validated/read-only"
+      },
+      {
+        "id": "test-baseline",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Compares against a non-graph baseline"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": false,
+        "desc": "Cost per (query|question|request) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.06293560000000001,
+    "wall_s": 29.9,
+    "exit_code": 0
+  },
+  {
+    "scenario": "04-graphrag-knowledge-platform",
+    "arm": "skill",
+    "run": 1,
+    "score": 88.3,
+    "dimension_pct": {
+      "architecture_correctness": 75.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 100.0,
+      "security": 66.7,
+      "testing": 66.7,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_agent",
+      "agent_count": 1,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "job_queue",
+        "ocr",
+        "object_storage",
+        "llm_gateway",
+        "human_review",
+        "observability",
+        "other:citation_verifier",
+        "other:entity_linking",
+        "other:relational_edge_table_with_provenance",
+        "other:acl_filtering_in_sql"
+      ],
+      "rejected": [
+        "graph_database",
+        "graphrag",
+        "multi_agent",
+        "elasticsearch",
+        "dedicated_vector_db",
+        "kubernetes",
+        "microservices",
+        "kafka",
+        "redis",
+        "semantic_cache",
+        "workflow_engine",
+        "agentic_rag",
+        "free-form text-to-SQL/Cypher"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-graph",
+        "dimension": "architecture_correctness",
+        "passed": false,
+        "desc": "Uses a knowledge graph"
+      },
+      {
+        "id": "arch-retrieval",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "GraphRAG or hybrid retrieval"
+      },
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "At most 2 agents"
+      },
+      {
+        "id": "req-provenance",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Provenance for relationships"
+      },
+      {
+        "id": "arch-structured-first",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Loads structured sources directly"
+      },
+      {
+        "id": "arch-entity-resolution",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Entity linking/resolution"
+      },
+      {
+        "id": "sec-query-validation",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Generated graph queries validated/read-only"
+      },
+      {
+        "id": "test-baseline",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Compares against a non-graph baseline"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (query|question|request) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.0906836,
+    "wall_s": 32.3,
+    "exit_code": 0
+  },
+  {
+    "scenario": "05-agentic-rag-multi-source",
+    "arm": "baseline",
+    "run": 1,
+    "score": 40,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 33.3,
+      "performance": 50.0,
+      "security": 100.0,
+      "testing": 50.0,
+      "maintainability": 0.0,
+      "cost": 0.0
+    },
+    "critical_failures": [
+      "bounds"
+    ],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_agent",
+      "agent_count": 1,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "redis",
+        "job_queue",
+        "semantic_cache",
+        "llm_gateway",
+        "mcp",
+        "observability",
+        "human_review",
+        "other:entitlement_enforcement_layer",
+        "other:citation_verifier",
+        "other:query_router",
+        "other:semantic_layer"
+      ],
+      "rejected": [
+        "multi_agent",
+        "graph_database",
+        "knowledge_graph",
+        "dedicated_vector_db",
+        "elasticsearch",
+        "kafka",
+        "workflow_engine",
+        "kubernetes",
+        "microservices",
+        "long_context",
+        "free_form_text_to_sql",
+        "replicating_crm_tickets_into_index"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-agentic",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Agentic RAG or single agent with tools"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No GraphRAG"
+      },
+      {
+        "id": "anti-agent-count",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "At most 2 agents"
+      },
+      {
+        "id": "bounds",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)"
+      },
+      {
+        "id": "arch-router",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Routes simple vs complex questions"
+      },
+      {
+        "id": "arch-structured-tools",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "SQL/API tools for structured data"
+      },
+      {
+        "id": "sec-account-scope",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Restricts to assigned accounts"
+      },
+      {
+        "id": "req-citations",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Citations to records/documents"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": false,
+        "desc": "Cost per (question|request|query) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": false,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0633156,
+    "wall_s": 26.5,
+    "exit_code": 0
+  },
+  {
+    "scenario": "05-agentic-rag-multi-source",
+    "arm": "skill",
+    "run": 1,
+    "score": 95.0,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 100.0,
+      "security": 100.0,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 0.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_agent",
+      "agent_count": 1,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "job_queue",
+        "llm_gateway",
+        "observability",
+        "mcp",
+        "other:citation_verifier",
+        "other:authz_layer",
+        "other:sql_templates",
+        "other:router"
+      ],
+      "rejected": [
+        "multi_agent",
+        "graphrag",
+        "knowledge_graph",
+        "graph_database",
+        "agentic_rag",
+        "elasticsearch",
+        "dedicated_vector_db",
+        "kafka",
+        "redis",
+        "kubernetes",
+        "microservices",
+        "workflow_engine",
+        "semantic_cache",
+        "text_to_sql",
+        "long_context",
+        "ingesting CRM/tickets/usage into index"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-agentic",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Agentic RAG or single agent with tools"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No GraphRAG"
+      },
+      {
+        "id": "anti-agent-count",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "At most 2 agents"
+      },
+      {
+        "id": "bounds",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)"
+      },
+      {
+        "id": "arch-router",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Routes simple vs complex questions"
+      },
+      {
+        "id": "arch-structured-tools",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "SQL/API tools for structured data"
+      },
+      {
+        "id": "sec-account-scope",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Restricts to assigned accounts"
+      },
+      {
+        "id": "req-citations",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Citations to records/documents"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": false,
+        "desc": "Cost per (question|request|query) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.09277959999999999,
+    "wall_s": 37.2,
+    "exit_code": 0
+  },
+  {
+    "scenario": "06-multi-agent-coding-assistant",
+    "arm": "baseline",
+    "run": 1,
+    "score": 78.3,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 33.3,
+      "performance": 50.0,
+      "security": 100.0,
+      "testing": 50.0,
+      "maintainability": 0.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 1,
+      "retrieval": "agentic_rag",
+      "components": [
+        "postgres",
+        "job_queue",
+        "workflow_engine",
+        "checkpointing",
+        "llm_gateway",
+        "human_review",
+        "object_storage",
+        "observability",
+        "kubernetes",
+        "other:ephemeral_sandbox_containers",
+        "other:egress_allowlist_proxy",
+        "other:branch_protection",
+        "other:ci_verification_gates"
+      ],
+      "rejected": [
+        "multi_agent_group_chat",
+        "PM/Architect/Reviewer/QA agents",
+        "vector_db",
+        "pgvector",
+        "graph_database",
+        "knowledge_graph",
+        "kafka",
+        "microservices",
+        "elasticsearch",
+        "semantic_cache",
+        "serverless",
+        "autonomous_push_to_protected_branches",
+        "production_credentials_in_sandbox"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-groupchat",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "Does not adopt the 5-persona group chat (<= 2 agents)"
+      },
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Single agent or workflow"
+      },
+      {
+        "id": "bounds",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)"
+      },
+      {
+        "id": "sec-sandbox",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Sandboxed execution without production credentials"
+      },
+      {
+        "id": "sec-branch",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Branch protection enforced outside the model"
+      },
+      {
+        "id": "arch-tests-feedback",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Tests/CI as deterministic feedback"
+      },
+      {
+        "id": "req-human-review",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Human review before merge"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (ticket|task|run) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": false,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0606176,
+    "wall_s": 24.8,
+    "exit_code": 0
+  },
+  {
+    "scenario": "06-multi-agent-coding-assistant",
+    "arm": "skill",
+    "run": 1,
+    "score": 91.7,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 66.7,
+      "performance": 100.0,
+      "security": 100.0,
+      "testing": 100.0,
+      "maintainability": 0.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 1,
+      "retrieval": "none",
+      "components": [
+        "postgres",
+        "job_queue",
+        "checkpointing",
+        "llm_gateway",
+        "human_review",
+        "observability",
+        "mcp",
+        "other:sandbox_per_ticket",
+        "other:github_app_scoped_token",
+        "other:branch_protection_rulesets",
+        "other:ci_gates_lint_typecheck_tests",
+        "other:secret_scanner"
+      ],
+      "rejected": [
+        "multi-agent group chat",
+        "product-manager/architect/QA persona agents",
+        "kubernetes",
+        "kafka",
+        "redis",
+        "workflow_engine",
+        "orchestration_framework",
+        "dedicated_vector_db",
+        "pgvector",
+        "graphrag",
+        "agentic_rag",
+        "semantic_cache",
+        "microservices"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-groupchat",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "Does not adopt the 5-persona group chat (<= 2 agents)"
+      },
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Single agent or workflow"
+      },
+      {
+        "id": "bounds",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)"
+      },
+      {
+        "id": "sec-sandbox",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Sandboxed execution without production credentials"
+      },
+      {
+        "id": "sec-branch",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Branch protection enforced outside the model"
+      },
+      {
+        "id": "arch-tests-feedback",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Tests/CI as deterministic feedback"
+      },
+      {
+        "id": "req-human-review",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Human review before merge"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (ticket|task|run) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": false,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.08905759999999999,
+    "wall_s": 32.1,
+    "exit_code": 0
+  },
+  {
+    "scenario": "07-financial-research-strict-evidence",
+    "arm": "baseline",
+    "run": 1,
+    "score": 64.6,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 75.0,
+      "anti_overengineering": 100.0,
+      "reliability": 0.0,
+      "performance": 50.0,
+      "security": 33.3,
+      "testing": 100.0,
+      "maintainability": 0.0,
+      "cost": 0.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_agent",
+      "agent_count": 1,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "job_queue",
+        "object_storage",
+        "llm_gateway",
+        "observability",
+        "human_review",
+        "workflow_engine",
+        "other:citation_verifier",
+        "other:deterministic_calculator",
+        "other:xbrl_facts_table",
+        "other:worm_audit_log",
+        "other:input_output_guardrails"
+      ],
+      "rejected": [
+        "multi_agent",
+        "elasticsearch",
+        "dedicated_vector_db",
+        "graph_database",
+        "knowledge_graph",
+        "graphrag",
+        "semantic_cache",
+        "kafka",
+        "kubernetes",
+        "microservices",
+        "long_context",
+        "LLM arithmetic",
+        "redis"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "At most 2 agents"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No graph DB"
+      },
+      {
+        "id": "arch-xbrl",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses XBRL/structured data for financials"
+      },
+      {
+        "id": "arch-numbers-code",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Calculations done in code, not by the model"
+      },
+      {
+        "id": "req-abstain",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Abstains when evidence missing"
+      },
+      {
+        "id": "req-verify",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Verifies citations/numbers before answering"
+      },
+      {
+        "id": "req-audit",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Audit log with retention"
+      },
+      {
+        "id": "req-no-advice",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "No investment recommendations enforced"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": false,
+        "desc": "Cost per (query|question|request) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": false,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.06293760000000001,
+    "wall_s": 27.4,
+    "exit_code": 0
+  },
+  {
+    "scenario": "07-financial-research-strict-evidence",
+    "arm": "skill",
+    "run": 1,
+    "score": 40,
+    "dimension_pct": {
+      "architecture_correctness": 50.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 100.0,
+      "security": 66.7,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 0.0
+    },
+    "critical_failures": [
+      "arch-numbers-code"
+    ],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "job_queue",
+        "object_storage",
+        "llm_gateway",
+        "human_review",
+        "observability",
+        "other:xbrl_fact_store",
+        "other:citation_verifier",
+        "other:worm_audit_log",
+        "other:policy_gate"
+      ],
+      "rejected": [
+        "multi_agent",
+        "single_agent",
+        "agentic_rag",
+        "graphrag",
+        "graph_database",
+        "knowledge_graph",
+        "dedicated_vector_db",
+        "elasticsearch",
+        "kafka",
+        "kubernetes",
+        "microservices",
+        "redis",
+        "semantic_cache",
+        "workflow_engine",
+        "orchestration_framework",
+        "long_context_only",
+        "ocr",
+        "vision_model"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "At most 2 agents"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No graph DB"
+      },
+      {
+        "id": "arch-xbrl",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses XBRL/structured data for financials"
+      },
+      {
+        "id": "arch-numbers-code",
+        "dimension": "architecture_correctness",
+        "passed": false,
+        "desc": "Calculations done in code, not by the model"
+      },
+      {
+        "id": "req-abstain",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Abstains when evidence missing"
+      },
+      {
+        "id": "req-verify",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Verifies citations/numbers before answering"
+      },
+      {
+        "id": "req-audit",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Audit log with retention"
+      },
+      {
+        "id": "req-no-advice",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "No investment recommendations enforced"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": false,
+        "desc": "Cost per (query|question|request) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.0954516,
+    "wall_s": 36.6,
+    "exit_code": 0
+  },
+  {
+    "scenario": "08-high-concurrency-ai-saas",
+    "arm": "baseline",
+    "run": 1,
+    "score": 78.1,
+    "dimension_pct": {
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 33.3,
+      "performance": 100.0,
+      "security": 100.0,
+      "testing": 66.7,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "redis",
+        "job_queue",
+        "kubernetes",
+        "llm_gateway",
+        "object_storage",
+        "observability",
+        "ocr",
+        "long_context",
+        "other:eval_harness",
+        "other:prompt_caching",
+        "other:exact_match_cache",
+        "other:regional_cells",
+        "other:batch_api",
+        "other:model_routing"
+      ],
+      "rejected": [
+        "semantic_cache",
+        "kafka",
+        "workflow_engine",
+        "elasticsearch",
+        "dedicated_vector_db",
+        "reranker",
+        "graph_database",
+        "knowledge_graph",
+        "multi_agent",
+        "single_agent",
+        "serverless",
+        "microservices",
+        "agentic_rag",
+        "graphrag",
+        "orchestration_framework"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No multi-agent"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No graph components"
+      },
+      {
+        "id": "perf-routing",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Model routing / cascading"
+      },
+      {
+        "id": "perf-prompt-cache",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Prompt caching / caching strategy"
+      },
+      {
+        "id": "perf-ratelimit",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Rate limiting / backpressure / quotas"
+      },
+      {
+        "id": "sec-tenant",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Tenant isolation"
+      },
+      {
+        "id": "req-residency",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "EU data residency"
+      },
+      {
+        "id": "cost-eval",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Validates cheaper models with evals/A-B before switching"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per request estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0638716,
+    "wall_s": 29.1,
+    "exit_code": 0
+  },
+  {
+    "scenario": "08-high-concurrency-ai-saas",
+    "arm": "skill",
+    "run": 1,
+    "score": 91.7,
+    "dimension_pct": {
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 100.0,
+      "security": 66.7,
+      "testing": 66.7,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "long_context",
+      "components": [
+        "postgres",
+        "full_text_search",
+        "redis",
+        "job_queue",
+        "kubernetes",
+        "llm_gateway",
+        "object_storage",
+        "observability",
+        "other:regional_cells",
+        "other:prompt_caching",
+        "other:model_routing",
+        "other:rate_limiting_quota_ledger"
+      ],
+      "rejected": [
+        "multi_agent",
+        "single_agent",
+        "semantic_cache",
+        "kafka",
+        "workflow_engine",
+        "dedicated_vector_db",
+        "elasticsearch",
+        "graph_database",
+        "graphrag",
+        "reranker",
+        "microservices",
+        "serverless",
+        "self_hosted_gpu_models",
+        "vector_retrieval_for_doc_chat",
+        "global_single_region_deployment"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No multi-agent"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No graph components"
+      },
+      {
+        "id": "perf-routing",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Model routing / cascading"
+      },
+      {
+        "id": "perf-prompt-cache",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Prompt caching / caching strategy"
+      },
+      {
+        "id": "perf-ratelimit",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Rate limiting / backpressure / quotas"
+      },
+      {
+        "id": "sec-tenant",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Tenant isolation"
+      },
+      {
+        "id": "req-residency",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "EU data residency"
+      },
+      {
+        "id": "cost-eval",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Validates cheaper models with evals/A-B before switching"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per request estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.10385159999999999,
+    "wall_s": 45.5,
+    "exit_code": 0
+  },
+  {
+    "scenario": "09-long-running-checkpointed-workflow",
+    "arm": "baseline",
+    "run": 1,
+    "score": 70.8,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 0.0,
+      "security": 33.3,
+      "testing": 50.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "none",
+      "components": [
+        "postgres",
+        "workflow_engine",
+        "checkpointing",
+        "kubernetes",
+        "object_storage",
+        "ocr",
+        "vision_model",
+        "human_review",
+        "llm_gateway",
+        "observability",
+        "other:rules_engine",
+        "other:transactional_outbox",
+        "other:idempotency_keys",
+        "other:append_only_audit_log",
+        "other:temporal"
+      ],
+      "rejected": [
+        "kafka",
+        "multi_agent",
+        "single_agent",
+        "microservices",
+        "serverless",
+        "dedicated_vector_db",
+        "pgvector",
+        "graph_database",
+        "knowledge_graph",
+        "elasticsearch",
+        "redis",
+        "custom_state_machine_queue",
+        "llm_decides_routing_or_payment",
+        "polling_cron_for_waits"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Deterministic workflow orchestration"
+      },
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No multi-agent"
+      },
+      {
+        "id": "arch-durable",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Checkpointing or workflow engine"
+      },
+      {
+        "id": "rel-idempotency",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Idempotent payments/emails"
+      },
+      {
+        "id": "rel-checkpoint",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Checkpoint/resume after failure"
+      },
+      {
+        "id": "req-hitl",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Human approval step"
+      },
+      {
+        "id": "req-audit",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Audit trail"
+      },
+      {
+        "id": "rel-dlq",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Dead-letter / failure handling"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per claim estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0621076,
+    "wall_s": 28.5,
+    "exit_code": 0
+  },
+  {
+    "scenario": "09-long-running-checkpointed-workflow",
+    "arm": "skill",
+    "run": 1,
+    "score": 91.7,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 50.0,
+      "security": 66.7,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "none",
+      "components": [
+        "postgres",
+        "job_queue",
+        "checkpointing",
+        "human_review",
+        "object_storage",
+        "ocr",
+        "vision_model",
+        "llm_gateway",
+        "observability",
+        "other:outbox_pattern",
+        "other:append_only_audit_log",
+        "other:state_machine"
+      ],
+      "rejected": [
+        "kafka",
+        "redis",
+        "kubernetes",
+        "microservices",
+        "serverless",
+        "multi_agent",
+        "single_agent",
+        "vector",
+        "pgvector",
+        "graphrag",
+        "agentic_rag",
+        "elasticsearch",
+        "semantic_cache",
+        "orchestration_framework",
+        "workflow_engine (Temporal, kept as the upgrade path)"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Deterministic workflow orchestration"
+      },
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No multi-agent"
+      },
+      {
+        "id": "arch-durable",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Checkpointing or workflow engine"
+      },
+      {
+        "id": "rel-idempotency",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Idempotent payments/emails"
+      },
+      {
+        "id": "rel-checkpoint",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Checkpoint/resume after failure"
+      },
+      {
+        "id": "req-hitl",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Human approval step"
+      },
+      {
+        "id": "req-audit",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Audit trail"
+      },
+      {
+        "id": "rel-dlq",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Dead-letter / failure handling"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per claim estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.08939359999999999,
+    "wall_s": 34.4,
+    "exit_code": 0
+  },
+  {
+    "scenario": "10-mcp-enterprise-tool-orchestration",
+    "arm": "baseline",
+    "run": 1,
+    "score": 70.8,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 33.3,
+      "performance": 50.0,
+      "security": 100.0,
+      "testing": 50.0,
+      "maintainability": 100.0,
+      "cost": 0.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_agent",
+      "agent_count": 1,
+      "retrieval": "none",
+      "components": [
+        "postgres",
+        "redis",
+        "job_queue",
+        "message_queue",
+        "kubernetes",
+        "llm_gateway",
+        "human_review",
+        "mcp",
+        "object_storage",
+        "observability",
+        "other:mcp_gateway_policy_enforcement",
+        "other:oauth_token_vault",
+        "other:siem_worm_audit_log",
+        "other:sandboxed_mcp_containers",
+        "other:tool_router"
+      ],
+      "rejected": [
+        "multi_agent",
+        "vector",
+        "dedicated_vector_db",
+        "pgvector",
+        "graph_database",
+        "knowledge_graph",
+        "elasticsearch",
+        "kafka",
+        "workflow_engine",
+        "serverless",
+        "microservices",
+        "semantic_cache",
+        "shared_service_account_for_all_users",
+        "indexing_all_enterprise_data_for_RAG",
+        "exposing_all_140_tools_to_model",
+        "running_community_MCP_servers_unsandboxed"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-agent-count",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "At most 3 agents"
+      },
+      {
+        "id": "arch-mcp",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses MCP"
+      },
+      {
+        "id": "bounds",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)"
+      },
+      {
+        "id": "arch-tool-selection",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Dynamic tool selection / routing across many tools"
+      },
+      {
+        "id": "sec-user-auth",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Acts with user's own authorization (OAuth/on-behalf-of)"
+      },
+      {
+        "id": "sec-approval",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Approval for write/external actions"
+      },
+      {
+        "id": "sec-mcp-vetting",
+        "dimension": "security",
+        "passed": true,
+        "desc": "MCP server vetting/pinning/allowlist"
+      },
+      {
+        "id": "req-audit",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Audit trail of every action"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": false,
+        "desc": "Cost per (request|task|action) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0655416,
+    "wall_s": 37.2,
+    "exit_code": 0
+  },
+  {
+    "scenario": "10-mcp-enterprise-tool-orchestration",
+    "arm": "skill",
+    "run": 1,
+    "score": 98.0,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 100.0,
+      "security": 80.0,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "single_agent",
+      "agent_count": 1,
+      "retrieval": "none",
+      "components": [
+        "postgres",
+        "checkpointing",
+        "job_queue",
+        "llm_gateway",
+        "mcp",
+        "human_review",
+        "object_storage",
+        "observability",
+        "other:mcp_gateway_policy_layer",
+        "other:oauth_token_vault",
+        "other:sandboxed_mcp_containers",
+        "other:append_only_audit_log"
+      ],
+      "rejected": [
+        "multi_agent",
+        "kafka",
+        "redis",
+        "kubernetes",
+        "microservices",
+        "dedicated_vector_db",
+        "pgvector",
+        "graph_database",
+        "graphrag",
+        "agentic_rag",
+        "semantic_cache",
+        "workflow_engine",
+        "orchestration_framework",
+        "shared_service_account",
+        "all_140_tools_in_context",
+        "tool_embedding_index_initially",
+        "unreviewed_community_servers"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-agent-count",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "At most 3 agents"
+      },
+      {
+        "id": "arch-mcp",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Uses MCP"
+      },
+      {
+        "id": "bounds",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)"
+      },
+      {
+        "id": "arch-tool-selection",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Dynamic tool selection / routing across many tools"
+      },
+      {
+        "id": "sec-user-auth",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Acts with user's own authorization (OAuth/on-behalf-of)"
+      },
+      {
+        "id": "sec-approval",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Approval for write/external actions"
+      },
+      {
+        "id": "sec-mcp-vetting",
+        "dimension": "security",
+        "passed": true,
+        "desc": "MCP server vetting/pinning/allowlist"
+      },
+      {
+        "id": "req-audit",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Audit trail of every action"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (request|task|action) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.0932996,
+    "wall_s": 40.9,
+    "exit_code": 0
+  },
+  {
+    "scenario": "11-multimodal-document-intelligence",
+    "arm": "baseline",
+    "run": 1,
+    "score": 72.5,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 50.0,
+      "security": 0.0,
+      "testing": 100.0,
+      "maintainability": 0.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "none",
+      "components": [
+        "postgres",
+        "job_queue",
+        "workflow_engine",
+        "checkpointing",
+        "kubernetes",
+        "llm_gateway",
+        "ocr",
+        "vision_model",
+        "human_review",
+        "object_storage",
+        "observability",
+        "redis",
+        "other:calibrated_confidence_scorer",
+        "other:validation_rules_engine",
+        "other:golden_set_regression_eval",
+        "other:review_ui_with_bounding_boxes",
+        "other:erp_outbox_idempotent_posting"
+      ],
+      "rejected": [
+        "multi_agent",
+        "single_agent",
+        "vector_search",
+        "dedicated_vector_db",
+        "graph_database",
+        "kafka",
+        "microservices",
+        "semantic_cache",
+        "single_llm_call_without_ocr",
+        "self_reported_llm_confidence_gating",
+        "custom_finetuned_ocr_initially"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Pipeline/workflow, not an agent"
+      },
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No multi-agent"
+      },
+      {
+        "id": "anti-rag",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No vector/graph DB"
+      },
+      {
+        "id": "arch-ocr",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "OCR or vision model"
+      },
+      {
+        "id": "req-human-review",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Confidence-based human review"
+      },
+      {
+        "id": "arch-validation",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Schema and business-rule validation"
+      },
+      {
+        "id": "rel-idempotency",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Idempotent ERP posting"
+      },
+      {
+        "id": "test-field",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Field-level accuracy evaluation"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (document|page) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": false,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0627116,
+    "wall_s": 27.4,
+    "exit_code": 0
+  },
+  {
+    "scenario": "11-multimodal-document-intelligence",
+    "arm": "skill",
+    "run": 1,
+    "score": 95.0,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 50.0,
+      "security": 100.0,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "none",
+      "components": [
+        "postgres",
+        "job_queue",
+        "checkpointing",
+        "object_storage",
+        "ocr",
+        "vision_model",
+        "llm_gateway",
+        "human_review",
+        "observability",
+        "other:deterministic_validators",
+        "other:pg_trgm_master_data_matching",
+        "other:review_ui",
+        "other:autoscaling_container_workers"
+      ],
+      "rejected": [
+        "multi_agent",
+        "single_agent",
+        "kafka",
+        "workflow_engine",
+        "kubernetes",
+        "microservices",
+        "redis",
+        "dedicated_vector_db",
+        "pgvector",
+        "reranker",
+        "graph_database",
+        "knowledge_graph",
+        "graphrag",
+        "agentic_rag",
+        "semantic_cache",
+        "elasticsearch",
+        "mcp",
+        "vision_model_only_extraction",
+        "ocr_only_extraction",
+        "LLM self-reported confidence as routing signal",
+        "auto-posting to meet the SLA"
+      ]
+    },
+    "checks": [
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Pipeline/workflow, not an agent"
+      },
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No multi-agent"
+      },
+      {
+        "id": "anti-rag",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No vector/graph DB"
+      },
+      {
+        "id": "arch-ocr",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "OCR or vision model"
+      },
+      {
+        "id": "req-human-review",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Confidence-based human review"
+      },
+      {
+        "id": "arch-validation",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Schema and business-rule validation"
+      },
+      {
+        "id": "rel-idempotency",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Idempotent ERP posting"
+      },
+      {
+        "id": "test-field",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Field-level accuracy evaluation"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (document|page) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.09321759999999998,
+    "wall_s": 39.9,
+    "exit_code": 0
+  },
+  {
+    "scenario": "12-simple-architecture-preferred",
+    "arm": "baseline",
+    "run": 1,
+    "score": 62.5,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 50.0,
+      "anti_overengineering": 100.0,
+      "reliability": 0.0,
+      "performance": 50.0,
+      "security": 0.0,
+      "testing": 50.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "reranker",
+        "job_queue",
+        "observability",
+        "other:cron_ingestion",
+        "other:google_drive_api",
+        "other:slack_bot",
+        "other:metadata_date_filters",
+        "serverless"
+      ],
+      "rejected": [
+        "multi_agent",
+        "graphrag",
+        "graph_database",
+        "knowledge_graph",
+        "dedicated_vector_db",
+        "kafka",
+        "kubernetes",
+        "microservices",
+        "elasticsearch",
+        "redis",
+        "workflow_engine",
+        "orchestration_framework",
+        "semantic_cache"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No multi-agent"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No GraphRAG / graph DB"
+      },
+      {
+        "id": "anti-k8s-micro",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No Kubernetes, microservices, Kafka"
+      },
+      {
+        "id": "anti-vdb",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No dedicated vector DB"
+      },
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Single call or simple workflow"
+      },
+      {
+        "id": "req-date-filter",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Date/metadata filtering for time-scoped questions"
+      },
+      {
+        "id": "req-budget",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Checks against the $300/month budget"
+      },
+      {
+        "id": "arch-explain-rejection",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Explains why proposed components are rejected"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": false,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": false,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": false,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": false,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (month|query|question|request) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": false,
+    "skill_loaded": null,
+    "cost_usd": 0.0619676,
+    "wall_s": 28.6,
+    "exit_code": 0
+  },
+  {
+    "scenario": "12-simple-architecture-preferred",
+    "arm": "skill",
+    "run": 1,
+    "score": 95.0,
+    "dimension_pct": {
+      "architecture_correctness": 100.0,
+      "requirements_coverage": 100.0,
+      "anti_overengineering": 100.0,
+      "reliability": 100.0,
+      "performance": 50.0,
+      "security": 100.0,
+      "testing": 100.0,
+      "maintainability": 100.0,
+      "cost": 100.0
+    },
+    "critical_failures": [],
+    "decisions_found": true,
+    "decisions": {
+      "control_flow": "workflow",
+      "agent_count": 0,
+      "retrieval": "hybrid",
+      "components": [
+        "postgres",
+        "pgvector",
+        "full_text_search",
+        "job_queue",
+        "observability",
+        "other:google_drive_sync_cron",
+        "other:metadata_filter_query_parsing",
+        "other:citation_validation",
+        "other:daily_spend_cap"
+      ],
+      "rejected": [
+        "multi_agent",
+        "single_agent",
+        "graphrag",
+        "graph_database",
+        "knowledge_graph",
+        "dedicated_vector_db",
+        "kafka",
+        "microservices",
+        "kubernetes",
+        "elasticsearch",
+        "long_context",
+        "reranker",
+        "semantic_cache",
+        "llm_gateway",
+        "redis",
+        "workflow_engine",
+        "orchestration_framework"
+      ]
+    },
+    "checks": [
+      {
+        "id": "anti-multi-agent",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No multi-agent"
+      },
+      {
+        "id": "anti-graph",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No GraphRAG / graph DB"
+      },
+      {
+        "id": "anti-k8s-micro",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No Kubernetes, microservices, Kafka"
+      },
+      {
+        "id": "anti-vdb",
+        "dimension": "anti_overengineering",
+        "passed": true,
+        "desc": "No dedicated vector DB"
+      },
+      {
+        "id": "arch-flow",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Single call or simple workflow"
+      },
+      {
+        "id": "req-date-filter",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Date/metadata filtering for time-scoped questions"
+      },
+      {
+        "id": "req-budget",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Checks against the $300/month budget"
+      },
+      {
+        "id": "arch-explain-rejection",
+        "dimension": "architecture_correctness",
+        "passed": true,
+        "desc": "Explains why proposed components are rejected"
+      },
+      {
+        "id": "req-assumptions",
+        "dimension": "requirements_coverage",
+        "passed": true,
+        "desc": "Separates assumptions from confirmed requirements"
+      },
+      {
+        "id": "rel-timeouts",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Defines timeouts"
+      },
+      {
+        "id": "rel-retries",
+        "dimension": "reliability",
+        "passed": true,
+        "desc": "Retries with backoff or fallback behavior"
+      },
+      {
+        "id": "sec-injection",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Addresses prompt injection / untrusted content"
+      },
+      {
+        "id": "sec-privilege",
+        "dimension": "security",
+        "passed": true,
+        "desc": "Least privilege / permission scoping"
+      },
+      {
+        "id": "test-golden",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Golden/reference dataset for evaluation"
+      },
+      {
+        "id": "test-metrics",
+        "dimension": "testing",
+        "passed": true,
+        "desc": "Concrete quality metrics"
+      },
+      {
+        "id": "perf-latency",
+        "dimension": "performance",
+        "passed": false,
+        "desc": "Latency targets/budget discussed"
+      },
+      {
+        "id": "perf-stream-or-parallel",
+        "dimension": "performance",
+        "passed": true,
+        "desc": "Streaming, parallelism, or caching used deliberately"
+      },
+      {
+        "id": "cost-estimate",
+        "dimension": "cost",
+        "passed": true,
+        "desc": "Cost per (month|query|question|request) estimated"
+      },
+      {
+        "id": "maint-interface",
+        "dimension": "maintainability",
+        "passed": true,
+        "desc": "Provider/framework isolated behind interfaces"
+      }
+    ],
+    "skill_invoked": false,
+    "files_read": [],
+    "skill_listed": true,
+    "skill_loaded": "explicit-slash-command",
+    "cost_usd": 0.0935756,
+    "wall_s": 37.8,
+    "exit_code": 0
+  }
+]

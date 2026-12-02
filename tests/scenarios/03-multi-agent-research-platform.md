@@ -1,0 +1,3 @@
+# Scenario 03: Research platform
+
+A consulting firm wants a platform that produces deep research reports for analysts: given a question such as "Assess the competitive landscape for solid-state battery suppliers in Europe," it should search the public web, a licensed news API, and the firm's internal past-report archive (80,000 reports), then produce a 5-15 page cited report. Analysts accept 10-30 minutes per report. About 300 reports per month. Every factual claim must link to a source. Budget: they want to know the expected model cost per report and keep it under a stated cap. Reports must not leak internal archive content into web search queries sent to third parties. Design the architecture.

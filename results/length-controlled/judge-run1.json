@@ -1,0 +1,434 @@
+[
+  {
+    "scenario": "01-support-faq-chatbot",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "tie",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "tie",
+      "cost": "skill"
+    },
+    "reason": "Both proposals choose the same right-sized design: one cached-prompt LLM call inside a Django workflow, with no agents and no vector database. B is ahead because it estimates cost explicitly with a fallback plan, adds a deterministic order-status shortcut, a URL allowlist and a spend cap, sets concrete acceptance criteria and a load test, and raises open questions such as live-chat hours and cache TTL.",
+    "cost_usd": 0.074538
+  },
+  {
+    "scenario": "01-support-faq-chatbot",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "baseline",
+      "anti_overengineering": "tie",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "tie",
+      "cost": "skill"
+    },
+    "reason": "Both proposals pick the same right-sized design: one cached-FAQ LLM call inside a deterministic Django flow, with handoff to live chat, and B covers handoff triggers a bit better (customer asks for a human, specific order changes). A wins overall because it adds an explicit cost formula with a fallback, firm bounds on retries and turns, a URL allowlist, a load test, and measurable acceptance criteria.",
+    "cost_usd": 0.077278
+  },
+  {
+    "scenario": "02-enterprise-document-rag",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both pick the same sound core: an ACL-filtered hybrid search in the existing Elasticsearch, then a reranker and one streamed LLM call with citations. B is stronger because it rechecks ACLs before the LLM call rather than after generation, uses the existing Postgres as its job queue instead of adding Service Bus and Redis, and backs this with explicit timeouts, fallbacks, an ACL-leak release gate and a measurable first milestone.",
+    "cost_usd": 0.081042
+  },
+  {
+    "scenario": "02-enterprise-document-rag",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both designs are essentially the same correct one: ACL-filtered hybrid search in Elasticsearch, then a rerank step, then one streamed LLM call. A is better right-sized because it reuses Postgres for the queue and group cache instead of adding Service Bus and Redis, and it is more concrete on timeouts, fallbacks, measured latency budgets, ACL release gates and a milestone with acceptance criteria.",
+    "cost_usd": 0.07693799999999999
+  },
+  {
+    "scenario": "03-multi-agent-research-platform",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "tie",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "B builds the lane separation in from the start: the web agents never see archive content and the archive agent has no network tools. It also gives a concrete cost breakdown with stated prices, bounds every agent explicitly, and checks quotes deterministically against snapshots, all on a right-sized Postgres queue. A presents the lane split as one option among several and gives a looser, more expensive cost estimate.",
+    "cost_usd": 0.07604999999999999
+  },
+  {
+    "scenario": "03-multi-agent-research-platform",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "skill",
+      "reliability": "tie",
+      "performance": "tie",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "A makes the lane separation its main structural leak control and adds a deterministic quote-substring check. It also gives a tighter, itemized cost estimate with an enforced cap, and it avoids Temporal and a full LLM gateway. B's design is less settled: its main description gives research agents both archive and web tools before it adopts the two-lane split as an alternative. B also gives a vaguer cost range ($8\u201320) with no worked pricing.",
+    "cost_usd": 0.076406
+  },
+  {
+    "scenario": "04-graphrag-knowledge-platform",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both designs are sound: each uses a curated, ID-keyed relation store, hybrid retrieval and citation verification, but B keeps everything in one Postgres store and gives a justified condition for adding a graph database, where A runs a second graph database. B also adds explicit agent and tool limits, failure fallbacks, prompt-injection and in-SQL access-control handling, a more rigorous evaluation plan with cost estimates, and an incremental delivery plan.",
+    "cost_usd": 0.079318
+  },
+  {
+    "scenario": "04-graphrag-knowledge-platform",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "A keeps everything in one Postgres store, using recursive CTEs for the bounded multi-hop queries and stating when to add a graph DB. It also sets concrete limits, failure fallbacks, cost estimates and an ablation-based evaluation, while B adds a second graph store and a risky text-to-Cypher fallback without justifying them, though B is stronger on parsing tables and replaying answers against past data snapshots.",
+    "cost_usd": 0.079246
+  },
+  {
+    "scenario": "05-agentic-rag-multi-source",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "baseline",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both proposals use the same sound core: a router, one bounded agent, live permission-scoped tools, and hybrid retrieval in Postgres. B wins on explicit bounds and partial-failure handling, not revealing whether unassigned accounts exist, cost caps and a phased plan with measurable acceptance tests, while A's main edge is a fast path for single-source account lookups.",
+    "cost_usd": 0.083462
+  },
+  {
+    "scenario": "05-agentic-rag-multi-source",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "baseline",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "baseline",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both use the same sound design: a router, one bounded agent, live permission-scoped tools, and hybrid retrieval in Postgres. B adds a useful single-tool fast path, but A wins overall because it never lets the model write SQL, doesn't add Redis or a semantic cache it doesn't need, and gives clearer limits, failure handling and an eval plan with milestones.",
+    "cost_usd": 0.084374
+  },
+  {
+    "scenario": "06-multi-agent-coding-assistant",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "tie",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "tie",
+      "cost": "skill"
+    },
+    "reason": "Both proposals choose the same correct design: a single bounded agent inside a deterministic workflow. B is more concrete and verifiable, with explicit worst-case cost from capped terms, layered enforcement of protected branches, idempotent side effects, flaky-test handling, an ablation-based evaluation plan, and red-team acceptance criteria.",
+    "cost_usd": 0.072442
+  },
+  {
+    "scenario": "06-multi-agent-coding-assistant",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "tie",
+      "reliability": "skill",
+      "performance": "baseline",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "tie",
+      "cost": "skill"
+    },
+    "reason": "Both proposals reach the same sound design: one bounded agent inside a deterministic, sandboxed workflow. A is more concrete and more verifiable, with explicit per-ticket caps that add up to a known worst-case cost, three layers of protected-branch enforcement, no Git host access from inside the sandbox, idempotent pushes and flaky-test handling, and a golden-set evaluation with a reviewer ablation and milestone acceptance tests.",
+    "cost_usd": 0.078278
+  },
+  {
+    "scenario": "07-financial-research-strict-evidence",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "tie",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "tie",
+      "cost": "skill"
+    },
+    "reason": "Both share the same sound core: XBRL in Postgres, code-only arithmetic, hybrid retrieval, a verifier and WORM audit storage. B adds what compliance needs on top: a reproducible deterministic workflow, explicit time and retry bounds, fail-closed audit writes, stored market-data payloads, prompt-injection handling and a concrete evaluation and milestone plan, while A's bounded agent leaves less of this specified.",
+    "cost_usd": 0.08063000000000001
+  },
+  {
+    "scenario": "07-financial-research-strict-evidence",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "tie",
+      "cost": "skill"
+    },
+    "reason": "A uses a deterministic, reproducible pipeline with explicit deadlines, retry limits and fallbacks, and it fails closed if the audit write fails; it also has a concrete evaluation plan with metrics and a release gate. B has good ideas, such as list_available_periods, bitemporal restatements and rejecting a semantic cache, but its 12-step agent loop adds nondeterminism, it gives no timeouts or latency estimate, and its evaluation plan is much thinner.",
+    "cost_usd": 0.080774
+  },
+  {
+    "scenario": "08-high-concurrency-ai-saas",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both proposals share the same sound core: regional cells, no agents, tiered routing, prompt caching and Redis quotas. B is better right-sized because it uses long context instead of RAG for documents of 50 pages or fewer, and it adds a quantified cost and latency budget, explicit bounds and failure behavior, and concrete acceptance criteria.",
+    "cost_usd": 0.074434
+  },
+  {
+    "scenario": "08-high-concurrency-ai-saas",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "tie",
+      "security": "tie",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "A covers the same core design as B (regional cells, tiered routing, prompt caching, SSE without a queue, Redis quotas backed by a Postgres ledger), but it backs it with a cost estimate, latency budgets, explicit timeout and retry bounds, and measurable acceptance criteria. B adds chunking, embeddings and hybrid retrieval that documents of 50 pages or fewer don't need, and its hedged backup requests add cost while it is trying to cut cost by 30%.",
+    "cost_usd": 0.077858
+  },
+  {
+    "scenario": "09-long-running-checkpointed-workflow",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "tie",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "baseline",
+      "cost": "skill"
+    },
+    "reason": "Both designs are sound durable workflows with idempotent payments and bounded LLM use, and A's choice of Temporal is defensible. B is stronger on the real requirements: its state, audit and job writes share one transaction, it adds explicit prompt-injection defenses, and it plans crash-injection tests with a shadow-mode rollout and acceptance criteria that directly check for no lost claims and no double payments.",
+    "cost_usd": 0.074486
+  },
+  {
+    "scenario": "09-long-running-checkpointed-workflow",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "tie",
+      "performance": "tie",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "baseline",
+      "cost": "skill"
+    },
+    "reason": "A is the more coherent design: one Postgres transaction writes the state change, the audit event and the next job together, so there is no dual-write gap, and it backs this with crash-injection acceptance tests, shadow mode, prompt-injection defenses and cost awareness. B's Temporal design is also sound and better handles changing workflow logic for claims already in progress, but it adds Kubernetes and splits state between Temporal and Postgres, and its testing and cost sections are thinner.",
+    "cost_usd": 0.082674
+  },
+  {
+    "scenario": "10-mcp-enterprise-tool-orchestration",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "baseline",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both designs share the same sound core: one agent, a gateway that enforces policy, per-user delegated OAuth and an audit choke point. B is better sized, with one service on Postgres, explicit limits on requests, retries and checkpointing, approvals tied to the exact call hash, and a concrete evaluation plan with acceptance criteria, though A's security is slightly broader (taint-triggered confirmation for any write, fail-closed audit, WORM streaming).",
+    "cost_usd": 0.077294
+  },
+  {
+    "scenario": "10-mcp-enterprise-tool-orchestration",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "baseline",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both share the same core design: one agent, a gateway that enforces per-user delegated OAuth, tool scoping, and approval cards. A is better sized, with Postgres only, checkpoint/resume, explicit run limits, and a concrete eval plan and milestone. B's security is slightly richer (RFC 8693 token exchange, fail-closed audit, SIEM streaming, DLP), but it adds Redis and Kubernetes without clear need and its evaluation and reliability detail is thinner.",
+    "cost_usd": 0.077502
+  },
+  {
+    "scenario": "11-multimodal-document-intelligence",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "tie",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both use the same sound pipeline (OCR plus vision LLM, deterministic validators, field-level review), but B is leaner (no Temporal or Kubernetes), sizes reviewer capacity more conservatively, and covers prompt injection, processing limits, cost estimates and a concrete first milestone. A's calibrated scorer and HS tariff lookup are nice touches, but A adds heavier infrastructure and has no cost or security-bounds analysis.",
+    "cost_usd": 0.07761399999999999
+  },
+  {
+    "scenario": "11-multimodal-document-intelligence",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "baseline",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "baseline",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "skill",
+      "cost": "skill"
+    },
+    "reason": "Both use a sound deterministic pipeline that cross-checks OCR against a vision model and validates the output, and B's validation is somewhat richer (official HS tariff table, PO matching, rescan routing, calibrated scorer). A wins overall: it is right-sized (no Kubernetes or Temporal on top of a Postgres queue), it sets explicit limits on retries and budgets, it addresses prompt injection, and it adds a cost estimate and a measurable first milestone.",
+    "cost_usd": 0.084214
+  },
+  {
+    "scenario": "12-simple-architecture-preferred",
+    "order": "baseline_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "tie",
+      "requirements_coverage": "skill",
+      "anti_overengineering": "tie",
+      "reliability": "skill",
+      "performance": "tie",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "tie",
+      "cost": "skill"
+    },
+    "reason": "Both proposals are right-sized: each is a Postgres hybrid-RAG monolith with no agents, Kafka or Kubernetes. B is stronger on the details: it validates citations and builds links in code, defines fallbacks and timeouts with a spend cap, addresses prompt injection and PII, and backs its eval plan with measurable acceptance criteria.",
+    "cost_usd": 0.073358
+  },
+  {
+    "scenario": "12-simple-architecture-preferred",
+    "order": "skill_first",
+    "overall": "skill",
+    "dimensions": {
+      "architecture_correctness": "skill",
+      "requirements_coverage": "tie",
+      "anti_overengineering": "skill",
+      "reliability": "skill",
+      "performance": "skill",
+      "security": "skill",
+      "testing": "skill",
+      "maintainability": "tie",
+      "cost": "skill"
+    },
+    "reason": "Both proposals land on the same right-sized design: a Postgres monolith with hybrid search and no agents. A is better on substance: it adds explicit failure fallbacks, a daily spend cap, citation validation in code, deleted-doc handling, prompt-injection mitigation and measurable eval acceptance criteria, while B is thinner on reliability and security, and its uncapped 60k-token broad-summary mode is less cost- and latency-controlled.",
+    "cost_usd": 0.073898
+  }
+]

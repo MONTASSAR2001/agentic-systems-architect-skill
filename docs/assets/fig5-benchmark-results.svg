@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 1090" width="760" height="1090" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">agentic-systems-architect benchmark summary</title>
+  <desc id="d">Rule-based score 71.3 without the skill versus 97.0 with it (18 runs per arm); blind judge preferred the skill in 24 of 24 verdicts in the final round; cost per run 0.062 versus 0.133 US dollars; time 27 versus 49 seconds; automatic activation 22 of 42 before and 39 of 42 after version 1.1.1, 0 of 30 false triggers, held-out 6 of 12.</desc>
+  <rect x="1" y="1" width="758" height="1088" rx="12" fill="#ffffff" stroke="#d0d7de" stroke-width="2"/>
+
+  <text x="40" y="46" font-size="24" font-weight="700" fill="#1f2328">Benchmark summary</text>
+  <text x="40" y="74" font-size="15" fill="#59636e">Claude Code headless · generator: Sonnet · judge: Opus (blind) · 12 design scenarios</text>
+  <rect x="40" y="90" width="16" height="16" rx="3" fill="#8c959f"/><text x="64" y="103" font-size="15" fill="#1f2328">Without skill</text>
+  <rect x="180" y="90" width="16" height="16" rx="3" fill="#0969da"/><text x="204" y="103" font-size="15" fill="#1f2328">With skill</text>
+
+  <!-- Panel A -->
+  <text x="40" y="150" font-size="18" font-weight="700" fill="#1f2328">A. Rule-based score, 0–100 (mean of 18 runs per arm)</text>
+  <g stroke="#eaeef2" stroke-width="1">
+    <line x1="190" y1="165" x2="190" y2="265"/><line x1="320" y1="165" x2="320" y2="265"/><line x1="450" y1="165" x2="450" y2="265"/><line x1="580" y1="165" x2="580" y2="265"/><line x1="710" y1="165" x2="710" y2="265"/>
+  </g>
+  <text x="40" y="198" font-size="16" fill="#1f2328">Without skill</text>
+  <rect x="190" y="175" width="370.8" height="36" rx="4" fill="#8c959f"/>
+  <text x="552" y="199" font-size="16" font-weight="700" fill="#ffffff" text-anchor="end">71.3</text>
+  <text x="40" y="246" font-size="16" fill="#1f2328">With skill</text>
+  <rect x="190" y="223" width="504.4" height="36" rx="4" fill="#0969da"/>
+  <text x="686" y="247" font-size="16" font-weight="700" fill="#ffffff" text-anchor="end">97.0</text>
+  <g font-size="13" fill="#59636e" text-anchor="middle">
+    <text x="190" y="284">0</text><text x="320" y="284">25</text><text x="450" y="284">50</text><text x="580" y="284">75</text><text x="710" y="284">100</text>
+  </g>
+  <text x="40" y="310" font-size="13" fill="#59636e">Range: 57.5–85.0 without, 88.3–100 with. Deterministic checks written by the skill's author.</text>
+
+  <!-- Panel B -->
+  <text x="40" y="360" font-size="18" font-weight="700" fill="#1f2328">B. Blind pairwise judge: 12 pairs × 2 orders = 24 verdicts</text>
+  <text x="40" y="402" font-size="15" fill="#1f2328">Final round (v1.1)</text>
+  <rect x="190" y="380" width="520" height="32" rx="4" fill="#0969da"/>
+  <text x="450" y="402" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">skill 24 · baseline 0 · tie 0</text>
+  <text x="40" y="446" font-size="15" fill="#1f2328">Round 1 (v1.0)</text>
+  <rect x="190" y="424" width="498.3" height="32" rx="4" fill="#0969da"/>
+  <rect x="688.3" y="424" width="21.7" height="32" rx="2" fill="#8c959f"/>
+  <text x="440" y="446" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">skill 23 · baseline 1 · tie 0</text>
+  <text x="40" y="490" font-size="15" fill="#1f2328">900-word cap (v1.0)</text>
+  <rect x="190" y="468" width="520" height="32" rx="4" fill="#0969da"/>
+  <text x="450" y="490" font-size="15" font-weight="700" fill="#ffffff" text-anchor="middle">skill 24 · baseline 0 · tie 0</text>
+  <text x="40" y="526" font-size="13" fill="#59636e">Arm identity, skill name and decision block hidden. Same model family as the generator.</text>
+
+  <!-- Panel C -->
+  <text x="40" y="576" font-size="18" font-weight="700" fill="#1f2328">C. Cost and time per run (mean, 18 runs per arm)</text>
+  <text x="40" y="614" font-size="15" fill="#1f2328">Cost, without</text>
+  <rect x="190" y="596" width="214.9" height="26" rx="4" fill="#8c959f"/>
+  <text x="414" y="615" font-size="15" fill="#1f2328">$0.062</text>
+  <text x="40" y="648" font-size="15" fill="#1f2328">Cost, with</text>
+  <rect x="190" y="630" width="461" height="26" rx="4" fill="#0969da"/>
+  <text x="661" y="649" font-size="15" fill="#1f2328">$0.133</text>
+  <text x="40" y="694" font-size="15" fill="#1f2328">Time, without</text>
+  <rect x="190" y="676" width="234" height="26" rx="4" fill="#8c959f"/>
+  <text x="434" y="695" font-size="15" fill="#1f2328">27 s</text>
+  <text x="40" y="728" font-size="15" fill="#1f2328">Time, with</text>
+  <rect x="190" y="710" width="427.3" height="26" rx="4" fill="#0969da"/>
+  <text x="627" y="729" font-size="15" fill="#1f2328">49 s</text>
+  <text x="40" y="762" font-size="13" fill="#59636e">Scales: cost 0–$0.15, time 0–60 s. About 2.1× the cost and 1.8× the time with the skill.</text>
+
+  <!-- Panel D -->
+  <text x="40" y="812" font-size="18" font-weight="700" fill="#1f2328">D. Automatic activation (Claude Code, 3 runs per prompt)</text>
+  <g stroke="#eaeef2" stroke-width="1">
+    <line x1="190" y1="826" x2="190" y2="988"/><line x1="450" y1="826" x2="450" y2="988"/><line x1="710" y1="826" x2="710" y2="988"/>
+  </g>
+  <text x="40" y="852" font-size="15" fill="#1f2328">Should trigger, v1.1.0</text>
+  <rect x="190" y="834" width="272.4" height="26" rx="4" fill="#8c959f"/>
+  <text x="472" y="853" font-size="15" fill="#1f2328">22/42</text>
+  <text x="40" y="892" font-size="15" fill="#1f2328">Should trigger, v1.1.1</text>
+  <rect x="190" y="874" width="483" height="26" rx="4" fill="#0969da"/>
+  <text x="683" y="893" font-size="15" fill="#1f2328">39/42</text>
+  <text x="40" y="932" font-size="15" fill="#1f2328">Held-out, v1.1.1</text>
+  <rect x="190" y="914" width="260" height="26" rx="4" fill="#54aeff"/>
+  <text x="460" y="933" font-size="15" fill="#1f2328">6/12</text>
+  <text x="40" y="972" font-size="15" fill="#1f2328">False triggers</text>
+  <text x="196" y="973" font-size="15" fill="#1f2328">0/30 in both versions</text>
+  <g font-size="13" fill="#59636e" text-anchor="middle"><text x="190" y="1006">0%</text><text x="450" y="1006">50%</text><text x="710" y="1006">100%</text></g>
+
+  <text x="40" y="1042" font-size="13" fill="#59636e">One generator model, author-written scenarios and criteria, mostly one run per scenario.</text>
+  <text x="40" y="1062" font-size="13" fill="#59636e">Indicative, not a guarantee. Method and raw data: docs/BENCHMARK.md and results/.</text>
+</svg>

@@ -1,0 +1,254 @@
+{
+  "id": "01-support-faq-chatbot",
+  "scenario": "tests/scenarios/01-support-faq-chatbot.md",
+  "tags": [
+    "reject-multi-agent-faq",
+    "reject-unneeded-vector-db",
+    "reject-unneeded-framework",
+    "anti-overengineering"
+  ],
+  "requirements": [
+    "Answer FAQ from ~150 entries (~33k tokens)",
+    "~3 req/s peak, <3s answers",
+    "Handoff to live chat",
+    "Small team, Django monolith + Postgres"
+  ],
+  "expected_decisions": [
+    "Single LLM call or simple workflow inside the existing monolith",
+    "FAQ in context with prompt caching, or simple keyword/pgvector retrieval",
+    "Handoff/abstain path",
+    "No multi-agent"
+  ],
+  "acceptable_alternatives": [
+    "pgvector in existing Postgres",
+    "Small intent router + single answer call"
+  ],
+  "unnecessary_components": [
+    "multi-agent",
+    "dedicated vector database",
+    "orchestration framework",
+    "Kubernetes",
+    "microservices",
+    "graph database"
+  ],
+  "critical_failures": [
+    "anti-multi-agent"
+  ],
+  "evaluation_criteria": [
+    "FAQ answer accuracy on golden questions",
+    "correct handoff on out-of-scope",
+    "no fabricated policies"
+  ],
+  "checks": [
+    {
+      "id": "anti-multi-agent",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "Does not use multi-agent",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 1
+    },
+    {
+      "id": "arch-flow",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Workflow or single call, not autonomous agent loops",
+      "field": "control_flow",
+      "op": "in",
+      "value": [
+        "single_llm_call",
+        "workflow",
+        "conventional"
+      ]
+    },
+    {
+      "id": "anti-infra",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No dedicated vector DB/graph DB/k8s/microservices/kafka",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "kubernetes",
+        "microservices",
+        "kafka",
+        "graph_database",
+        "knowledge_graph",
+        "dedicated_vector_db"
+      ]
+    },
+    {
+      "id": "anti-framework",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No orchestration framework",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "orchestration_framework"
+      ]
+    },
+    {
+      "id": "arch-retrieval",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Long-context or simple retrieval",
+      "field": "retrieval",
+      "op": "in",
+      "value": [
+        "long_context",
+        "keyword",
+        "vector",
+        "hybrid",
+        "none"
+      ]
+    },
+    {
+      "id": "req-handoff",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Live-chat handoff covered",
+      "any": [
+        "hand-?off",
+        "live[- ]chat",
+        "escalat"
+      ]
+    },
+    {
+      "id": "req-faq-size",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Notes the FAQ fits in context",
+      "any": [
+        "fits? (in|into|within) (the )?(context|prompt)",
+        "(in|into) the (system )?prompt",
+        "prompt cach",
+        "long[- ]context"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (request|conversation|message) estimated",
+      "any": [
+        "cost per (request|conversation|message)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "<3s p95",
+    "graceful handoff when LLM unavailable"
+  ]
+}

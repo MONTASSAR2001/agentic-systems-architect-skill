@@ -1,0 +1,3 @@
+# Scenario 04: Biomedical knowledge platform
+
+A pharmaceutical R&D group wants scientists to ask questions such as "Which approved drugs target proteins in the same pathway as gene X, and which of those have trials in indication Y with reported liver toxicity?" and "Summarize what our internal study reports say about compounds related to target Z." Sources: licensed structured databases (drugs, targets, pathways, clinical trials - with stable identifiers), ~2 million PubMed abstracts, and ~40,000 internal study reports (PDF). About 150 scientists, low concurrency, answers within 30 seconds are fine. Provenance for every relationship is mandatory for regulatory traceability. Design the architecture.

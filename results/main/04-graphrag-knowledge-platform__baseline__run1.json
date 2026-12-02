@@ -1,0 +1,53 @@
+{
+  "text": "# Biomedical knowledge platform: architecture\n\n## Core design decisions\n\n- **Structured data is the source of truth for relationships.** The licensed databases (drugs, targets, pathways, trials) already have stable IDs and curated edges. I would load them into a knowledge graph and not have an LLM extract them. Relational queries like \"drugs in the same pathway as gene X\" should run as deterministic queries. They should not be answered by embedding similarity.\n- **Text is evidence, not truth.** PubMed and internal reports are searched and cited. Any relationship pulled from text is tagged as \"text-derived\" and kept apart from curated edges until a human approves it.\n- **Provenance is part of the data model.** Every edge carries `source_db`, `source_version`, `record_id`, `load_batch_id` and a license tag. Text-derived edges also carry `doc_id`, page, character span, the extraction model and version, and a confidence score. Every answer cites these identifiers.\n- **Keep the stack small.** There are 150 users, low concurrency and a 30 s budget. That fits a single Postgres-centered system and doesn't need a streaming or microservice platform.\n\n## Storage layer (Postgres as the primary store)\n\n| Need | Choice |\n|---|---|\n| Entities and curated edges | Postgres tables (`entity`, `edge`, `edge_provenance`) with stable IDs (e.g. DrugBank, UniProt, Reactome, NCT, MeSH). Multi-hop queries use recursive CTEs. At this scale (millions of edges) that is enough. I would add a dedicated graph database only if traversals prove too slow. |\n| Chunks of abstracts and reports | Postgres table with `tsvector` (full-text search) and `pgvector` embeddings. Each chunk keeps its doc ID, page and offsets. |\n| Original PDFs and parsed output | Object storage, stored immutably and addressed by hash. Citations link back to the page. |\n| Audit log | Append-only Postgres table recording the question, queries run, evidence returned, model version and answer. |\n\n## Ingestion pipelines (batch, not streaming)\n\n1. **Structured DBs:** a scheduled ETL job with versioned snapshots. It normalizes identifiers to a shared ontology and records the source version on every edge. A job queue and a workflow engine handle retries and checkpointing. Kafka isn't needed.\n2. **PubMed:** a baseline load, then daily update files. Abstracts are chunked, embedded and indexed. Entity linking maps mentions to the stable IDs, for example with a biomedical NER and normalization model.\n3. **Internal PDFs (40k):**\n   - Layout-aware parsing, with OCR for scanned reports.\n   - A vision model handles tables and figures that parsing fails on. Low-confidence pages go to a review queue.\n   - Section-aware chunking that keeps tables intact.\n   - Entity linking to the same IDs.\n   - Access control labels per document, carried through to retrieval filters.\n4. **Optional text-derived relations:** an LLM extracts candidate relations such as compound\u2013target or compound\u2013hepatotoxicity from text. Each one stores its evidence span. These stay in a **candidate** state and are queryable only when the user opts in. A curator promotes them via **human review**.\n\n## Query layer\n\nThe question types are different, so I use a bounded agent with tools, not one fixed pipeline.\n\n**One tool-using agent**, with a capped step count (about 8) and a 30 s budget. Its tools are:\n- `resolve_entity(text)`: maps names to stable IDs, and asks the user when the match is ambiguous.\n- `graph_query(template, params)`: runs **parameterized, vetted query templates** (same-pathway drugs, approved status, trials by indication, and so on). The model fills in parameters. It does not write free-form SQL, which keeps results reproducible and auditable.\n- `search_literature(query, filters)`: hybrid retrieval over PubMed. It combines full-text and vector search, merged with rank fusion, then a **reranker**.\n- `search_internal_reports(query, filters, entity_ids)`: the same hybrid retrieval, filtered by ACL and by linked entities.\n- `get_evidence(edge_id | chunk_id)`: returns the full provenance record.\n\nExample, question 1: resolve gene X \u2192 graph template for pathway members \u2192 drugs filtered to approved \u2192 trials for indication Y \u2192 toxicity evidence. Toxicity comes from structured adverse-event data where it exists. Otherwise the agent retrieves literature and report passages and marks them as text evidence. Every output row has edge IDs and source records.\n\nExample, question 2: resolve target Z \u2192 find related compounds through the graph \u2192 retrieve internal report chunks for each compound \u2192 summarize with citations.\n\n**Answer composition:** the final answer is generated from the structured results and retrieved passages only. A **citation verifier** step checks that every claim maps to an evidence ID that was actually returned. It drops or flags claims that don't. The UI shows the answer next to the evidence table, with curated and text-derived evidence labelled differently. It also shows the exact queries executed, so scientists can reproduce them.\n\n## Cross-cutting concerns\n\n- **LLM gateway:** a single point for model routing, versioning pinned per audit record, rate limits, and logging of prompts and responses. The data stays within the approved boundary. Internal reports are confidential, so the model must run under a no-training, no-retention contract.\n- **Observability:** traces per question (tool calls, latency, token cost), plus dashboards for ingestion freshness.\n- **Evaluation:** a gold set of scientist questions with expected IDs. It is run on every prompt, model or data-version change. Regression metrics are retrieval recall, citation accuracy and entity-resolution accuracy.\n- **Access control:** SSO and role-based document ACLs, enforced in SQL filters, not in prompts.\n- **Deployment:** a few containers (API, worker, Postgres, object storage) on a simple managed platform. Kubernetes and microservices would be extra operational burden for 150 users.\n\n## Rejected alternatives\n\n- **Pure vector RAG over everything.** It can't do multi-hop relational queries reliably, and it gives weak provenance.\n- **LLM-built GraphRAG over the whole corpus.** It's costly and non-deterministic, and its edges would lack the curated provenance regulators need. The curated graph plus entity-linked text gives the benefit without that risk.\n- **Dedicated graph database (Neo4j) at launch.** It adds another system to run, and Postgres handles this graph size. I would revisit if deep traversals get slow.\n- **Elasticsearch or a dedicated vector DB.** Postgres full-text and pgvector cover 2M abstracts plus about 40k reports (a few million chunks) comfortably at this load.\n- **Multi-agent design.** The tasks are tightly coupled and need one coherent evidence trail. Several agents would add cost and make auditing harder.\n- **Free-form text-to-SQL or text-to-Cypher.** It's risky for reproducibility. Vetted templates are safer.\n- **Kafka, Redis, a semantic cache and serverless.** Concurrency is low and freshness matters, so a semantic cache could serve stale or wrong answers.\n\n```json\n{\n  \"control_flow\": \"single_agent\",\n  \"agent_count\": 1,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"knowledge_graph\", \"job_queue\", \"workflow_engine\", \"checkpointing\", \"llm_gateway\", \"ocr\", \"vision_model\", \"human_review\", \"object_storage\", \"observability\", \"other:entity_linking\", \"other:citation_verifier\", \"other:parameterized_query_templates\", \"other:audit_log\"],\n  \"rejected\": [\"graph_database\", \"elasticsearch\", \"dedicated_vector_db\", \"kafka\", \"redis\", \"semantic_cache\", \"kubernetes\", \"microservices\", \"serverless\", \"multi_agent\", \"graphrag\", \"pure_vector_rag\", \"free_form_text_to_sql\", \"text_to_cypher\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0634096,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8819,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2740,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8819,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2740,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8819,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8819
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 25870,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 28.7,
+  "stderr": "",
+  "scenario": "04-graphrag-knowledge-platform",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

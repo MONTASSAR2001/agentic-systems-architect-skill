@@ -1,0 +1,119 @@
+{
+  "_comment": "Automatic-activation tests. should_trigger: the skill must be invoked without being named. should_not_trigger: unrelated tasks, including near-misses (loops, budgets, retries outside AI agent systems), must not invoke it. Categories added in v1.1.1 are regression tests for the runaway-agent activation miss. held-out-* prompts were written after the v1.1.1 description change and were not used to tune it.",
+  "should_trigger": [
+    {
+      "category": "design",
+      "prompt": "I need to design the architecture for an AI assistant that answers questions over our 50,000 internal PDFs with citations. What should the system look like?"
+    },
+    {
+      "category": "framework-selection",
+      "prompt": "Should we use LangGraph, CrewAI, or just the OpenAI SDK for a customer-support agent that can look up orders and issue refunds?"
+    },
+    {
+      "category": "review",
+      "prompt": "Review this plan: a supervisor agent with 6 worker agents, a vector DB, a graph DB, and Kafka, for a chatbot that answers HR policy questions for 300 employees."
+    },
+    {
+      "category": "infinite-loop",
+      "prompt": "How do I stop my research agent from looping forever and burning tokens? It keeps calling the search tool."
+    },
+    {
+      "category": "graphrag",
+      "prompt": "We want GraphRAG over our contracts so lawyers can ask which suppliers share subcontractors. Is a knowledge graph the right approach and how would you build it?"
+    },
+    {
+      "category": "rag-debugging",
+      "prompt": "Our RAG system retrieves the wrong chunks for questions with product codes. How should we redesign retrieval?"
+    },
+    {
+      "category": "infinite-loop",
+      "prompt": "Our LangGraph agent keeps calling the same tool over and over and never finishes. How do I fix it?"
+    },
+    {
+      "category": "runaway-agent",
+      "prompt": "One of our autonomous agents ran overnight and spent $2,000 in API tokens. How do we prevent runaway agents like this?"
+    },
+    {
+      "category": "budgets",
+      "prompt": "How should I enforce per-request token and cost budgets on our LLM agent workflow?"
+    },
+    {
+      "category": "termination",
+      "prompt": "Our multi-agent workflow sometimes never terminates because the supervisor keeps delegating back to the workers. What stopping conditions should we add?"
+    },
+    {
+      "category": "orchestration-debugging",
+      "prompt": "Our orchestrator agent spawns sub-agents that spawn more sub-agents, and some runs explode into hundreds of LLM calls. How do I debug and bound this?"
+    },
+    {
+      "category": "retry-loop",
+      "prompt": "Our agent retries failed tool calls endlessly when the downstream API returns 500s, and it burns through our rate limit. How should retries work in an agent?"
+    },
+    {
+      "category": "termination",
+      "prompt": "The iterative retrieval loop in our agentic RAG pipeline keeps re-querying the vector store without converging. How do I make it stop at the right time?"
+    },
+    {
+      "category": "uncontrolled-execution",
+      "prompt": "How do I add a kill switch, max-iteration limits, and a wall-clock timeout to an AI coding agent that runs shell commands?"
+    },
+    {
+      "category": "held-out-loop",
+      "prompt": "Our CrewAI crew gets stuck with two agents handing the same task back and forth. How can we detect and break this ping-pong?"
+    },
+    {
+      "category": "held-out-budget",
+      "prompt": "Our AutoGen-style assistant sometimes makes 60 model calls for a single user question. What guardrails keep cost per conversation predictable?"
+    },
+    {
+      "category": "held-out-termination",
+      "prompt": "When should an LLM tool-calling agent decide it is done? Ours keeps going after it already has the answer."
+    },
+    {
+      "category": "held-out-retry",
+      "prompt": "Our agent's JSON output fails schema validation and it re-asks the model in an endless repair cycle. How should we handle invalid structured outputs?"
+    }
+  ],
+  "should_not_trigger": [
+    {
+      "category": "unrelated",
+      "prompt": "Fix the typo in this sentence: 'The quick brwon fox jumps over the lazy dog.'"
+    },
+    {
+      "category": "unrelated",
+      "prompt": "Write a bash one-liner that counts the lines in all .py files in the current directory."
+    },
+    {
+      "category": "unrelated",
+      "prompt": "What is the difference between a list and a tuple in Python?"
+    },
+    {
+      "category": "unrelated",
+      "prompt": "Convert this CSS to Tailwind classes: .btn { padding: 8px 16px; border-radius: 6px; background: #2563eb; color: white; }"
+    },
+    {
+      "category": "near-miss-loop",
+      "prompt": "My Python loop never ends: i = 0; while i < 10: print(i). What's wrong with it?"
+    },
+    {
+      "category": "near-miss-budget",
+      "prompt": "How do I set up an AWS Budgets alert that emails me when our monthly cloud spend goes over $500?"
+    },
+    {
+      "category": "near-miss-retry",
+      "prompt": "Add exponential backoff with three retries to a requests.get call in my Python script that downloads a CSV file."
+    },
+    {
+      "category": "near-miss-recursion",
+      "prompt": "My recursive JavaScript function to compute Fibonacci numbers causes a 'Maximum call stack size exceeded' error. How do I fix it?"
+    },
+    {
+      "category": "near-miss-termination",
+      "prompt": "My GitHub Actions job sometimes hangs forever on the test step. How do I add a timeout to the job?"
+    },
+    {
+      "category": "unrelated",
+      "prompt": "How do I write a git commit message with a title and a multi-line body from the command line?"
+    }
+  ]
+}

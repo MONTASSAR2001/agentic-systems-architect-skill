@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Ticket-to-PR coding assistant\n\n## Recommendation\nUse **one coding agent** inside a **deterministic workflow**. Don't build the five-role group chat.\n\n**Why the group chat is the wrong choice**\n- Agents that talk until they agree have no bound on turns, so cost per ticket is unpredictable.\n- Each handoff re-sends the context and loses detail.\n- Agreement between LLMs is not verification. The tests, type checker and linter are real checks, and a human reviews the PR.\n- The PM and Architect roles add little. Jira already holds the requirements, and the repo and its conventions guide the design.\n- If a second opinion is needed later, add a single bounded reviewer pass. That is one extra LLM call over the diff, not a loop.\n\n## Flow (workflow engine owns control, the agent does the open-ended work)\n1. **Trigger**: a Jira webhook, or a label such as `ai-assist`, enqueues a job in a job queue. Jobs are idempotent and keyed by ticket ID.\n2. **Preflight (deterministic)**: validate the ticket, check that it has enough detail, and enforce a per-team concurrency limit. If the ticket is underspecified, post a clarifying comment on the ticket and stop. Don't guess.\n3. **Sandbox provisioning**: start an ephemeral container or microVM. It has a fresh shallow clone, and the dependency cache is pre-warmed for the monorepo.\n4. **Coder agent loop (the only LLM agent)**:\n   - Tools: read file, grep/glob, edit, run an allowlisted command (`tsc`, `eslint`, tests scoped with affected-package tooling such as nx or turbo), and git diff/commit on a feature branch.\n   - Hard budgets: max turns, max tokens, max wall-clock time and max test runs. When any budget is hit, the job ends and a partial result goes to a human.\n   - Context: the agent uses a repo-map file plus the repo's `CLAUDE.md`/conventions doc, and finds code with grep and file reads. No vector store is needed. Code search by ripgrep and an LSP/symbol index is better than embeddings for exact identifiers, and it avoids index staleness.\n5. **Deterministic gates** (outside the agent, so it can't skip them): full affected-package test run, typecheck, lint, a secret scan on the diff, and a diff-size limit. If a gate fails, the agent gets at most N repair rounds.\n6. **PR creation**: the orchestrator, not the agent, pushes the branch and opens the PR. The PR body has a summary, the ticket link, the test results, the cost and any caveats. A Jira comment links to the PR.\n7. **Human review**: the normal CODEOWNERS review applies. Merging stays a human action.\n\n## Safety controls\n- **Protected branches**: enforce this on the server, not in the prompt. Branch protection and rulesets require PR review and block pushes to main and release branches. The bot's GitHub App/token can only push to `ai/*` branches and can't merge, approve or bypass protection.\n- **No production credentials**: the sandbox has no secrets mounted and no cloud IAM. Network egress is allowlisted (package registry mirror, the git host, the LLM gateway). Tests run against mocks or local containers. Only the orchestrator, outside the sandbox, holds the short-lived, repo-scoped git token. The LLM key lives in the gateway, not the sandbox.\n- **Prompt injection from tickets and code**: ticket text is treated as untrusted. The agent has no tools that reach beyond the sandbox, so the worst outcome is a bad PR. The secret scan, the egress limits and the human review contain that risk.\n- **Audit**: log every tool call and keep the transcript and diff.\n\n## Cost predictability\n- An LLM gateway sets a per-ticket token and dollar cap, per-team budgets, model routing and rate limits.\n- Use a mid-tier model for the coder loop. A cheap model handles ticket triage and PR-description drafting.\n- Use prompt caching for the repo map and conventions. Context is trimmed or summarized between phases.\n- Cost is recorded per ticket and surfaced on a dashboard. Alerts fire on outliers.\n- Tickets are triaged by size. Oversized ones are rejected with a request to split them.\n\n## Components\n- **Postgres** holds job state, budgets and run records.\n- A **job queue** feeds a small worker pool. Each worker runs one ticket in one sandbox. Use a lightweight durable workflow tool, or plain queue plus state machine with checkpoints at each step so a failed job resumes at the step it failed on.\n- **Object storage** keeps transcripts, logs and artifacts.\n- **Observability** covers traces, cost and success rate.\n- **MCP** is used only for Jira and Git access, and it is scoped to least privilege.\n- **Human review** is the PR itself.\n- Kubernetes is only used if it already exists for the sandbox pool. A managed sandbox or ephemeral runner service is fine. Skip microservices: one orchestrator service plus workers is enough for 60 engineers.\n\n## Evaluation and rollout\n- Build an offline eval set from past closed tickets and their merged PRs. Track the rate of PRs that pass the gates, the rate that get merged, the cost and the time.\n- Start with low-risk ticket types (bugs, small refactors, test additions) in one package, then widen.\n- Keep a kill switch.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 1,\n  \"retrieval\": \"keyword\",\n  \"components\": [\"postgres\", \"job_queue\", \"checkpointing\", \"llm_gateway\", \"human_review\", \"mcp\", \"object_storage\", \"observability\", \"other:sandboxed_ephemeral_containers\", \"other:branch_protection_rulesets\", \"other:egress_allowlist\", \"other:secret_scanning\", \"other:ripgrep_lsp_code_search\"],\n  \"rejected\": [\"multi_agent_group_chat\", \"product_manager_agent\", \"architect_agent\", \"reviewer_agent_loop\", \"qa_agent\", \"vector\", \"pgvector\", \"dedicated_vector_db\", \"agentic_rag\", \"graphrag\", \"knowledge_graph\", \"kafka\", \"microservices\", \"semantic_cache\", \"orchestration_framework\", \"workflow_engine\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0573496,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8789,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2146,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8789,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2146,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8789,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8789
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 19463,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 22.1,
+  "stderr": "",
+  "scenario": "06-multi-agent-coding-assistant",
+  "arm": "baseline",
+  "run": 2,
+  "model": "sonnet",
+  "agent": "claude"
+}

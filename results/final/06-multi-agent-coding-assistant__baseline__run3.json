@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Ticket-to-PR assistant\n\n## Recommendation\nUse a **deterministic workflow with one bounded coding agent inside it**. Don't build the five-agent group chat.\n\n**Why the group chat is wrong here**\n- Agents that chat \"until they agree\" have no bound on turns or cost, so cost per ticket can't be predictable.\n- Each agent re-reads the shared transcript, so tokens grow roughly quadratically with turns.\n- The PM, Architect, QA and Reviewer roles mostly restate what the ticket, the test suite and CI already provide.\n- Agreement between LLMs isn't evidence of correctness. Passing tests, type checks and a human reviewer are.\n- Handoffs between agents lose context and add failure modes.\n\n## Pipeline\nThe pipeline is plain code, with an LLM call only where judgment is needed.\n\n1. **Trigger.** A Jira webhook or label such as `ai-assist` puts a job on a queue. The job is idempotent, keyed by ticket ID plus a revision.\n2. **Intake (deterministic, plus one cheap LLM call).**\n   - Fetch the ticket, its linked tickets and its comments.\n   - A single structured-output call checks whether the ticket is actionable: it has acceptance criteria and names a repo or area.\n   - If it isn't, post a clarifying question to Jira and stop. This replaces the PM agent.\n3. **Sandbox provisioning (deterministic).**\n   - Create a fresh ephemeral container or microVM.\n   - Do a shallow or sparse clone of the monorepo, limited to the affected packages. Cache the dependency install.\n   - The sandbox has **no production secrets** and **egress limited to an allowlist**: the package mirror, the git host and the LLM gateway.\n   - The git credential is a **scoped token that can only push to `ai/<ticket>` branches and open PRs**.\n4. **Coding agent (the only agent).**\n   - It is a single tool-using loop with a hard budget: maximum turns, maximum tokens, maximum wall-clock time, and a per-ticket dollar cap.\n   - Tools:\n     - file read, edit and search\n     - run scoped tests, typecheck and lint, for example `nx affected` or `turbo --filter`\n     - git diff and status\n   - It has **no** tools for pushing, for shell access outside the sandbox, or for reading secrets.\n   - Planning happens inside the loop. The agent writes a short plan first, which fills the Architect role.\n5. **Verification gate (deterministic).**\n   - Run the affected tests, typecheck, lint and a secret scan, and check the diff size.\n   - On failure, give the agent the failure output for at most N repair iterations (for example 2\u20133), then stop.\n   - If it still fails, open a **draft PR** or comment on the ticket with what was attempted.\n6. **Optional single-shot review pass.** One separate LLM call, not a loop, reads the diff against the ticket and flags mismatches and risky changes. A fresh context catches things the author missed. The result is added to the PR description as advisory and never gates.\n7. **PR creation (deterministic code, not the agent).**\n   - A privileged orchestrator step pushes the `ai/<ticket>` branch and opens the PR.\n   - The PR contains a description, a link to the ticket, test results and the cost and trace link.\n   - The PR is marked as AI-authored and goes to CODEOWNERS for **human review**.\n8. **Feedback.** If a reviewer comments `/ai fix`, re-enter at step 4 with the review comments. This counts against the same budget and a cap on rounds.\n\n## Safety controls (enforced by infrastructure, not prompts)\n- **Protected branches:** branch protection on the git host requires a human approval, and the bot identity is excluded from bypass lists. The bot token physically can't push to `main` or release branches.\n- **Production credentials:** the sandbox has no network route to production, and no secrets are mounted. CI for the PR runs with normal non-production permissions. Secret-scanning rejects any diff that contains credentials.\n- **Agent authority:** the agent has no push or PR credentials. Only the orchestrator holds them.\n- **Prompt injection from tickets and repo content:** treat ticket text as untrusted. The sandbox's egress allowlist and lack of secrets limit the damage.\n- **Audit:** log every tool call and every LLM call.\n\n## Cost predictability\n- All model calls go through an **LLM gateway** that applies per-ticket budgets, rate limits and model routing. It uses a cheaper model for intake and a stronger model for coding.\n- Hard caps stop a run and leave a partial result for a human to pick up.\n- Use prompt caching for the stable prefix: system prompt, repo conventions and the AGENTS.md file.\n- Cost per ticket is bounded as `max_turns \u00d7 context` plus a fixed number of small calls. Dashboards track cost per ticket and the PR acceptance rate.\n\n## Context and retrieval\n- Retrieval is **agentic search with plain tools**: ripgrep, file tree, TypeScript symbol lookup and `git log`. This works well on code and needs no index to keep fresh.\n- Give the agent a curated repo guide (AGENTS.md or CLAUDE.md) with build, test and convention notes.\n- A vector index is not justified for 60 engineers. It adds staleness and operations work.\n\n## Infrastructure\n- **Postgres:** job state and run records.\n- **Job queue:** a simple queue (or Postgres-backed) with a concurrency limit.\n- **Checkpointing:** state is saved at stage boundaries so a crashed run resumes instead of restarting.\n- **Sandboxes:** containers on the company's existing cloud, with no need for a platform like Kubernetes unless they already run it.\n- **Object storage:** transcripts and logs.\n- **Observability:** traces per ticket.\n- **MCP:** use it for the Jira and git integrations if convenient.\n\n## Rollout\n1. Start with low-risk ticket types such as bug fixes, small refactors and test additions.\n2. Run in shadow mode and measure how many PRs get merged.\n3. Add review-comment iteration.\n4. Only add a second agent if measurements show a specific failure that a separate agent fixes.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 1,\n  \"retrieval\": \"agentic_rag\",\n  \"components\": [\"postgres\", \"job_queue\", \"checkpointing\", \"llm_gateway\", \"human_review\", \"mcp\", \"object_storage\", \"observability\", \"other:sandboxed_containers\", \"other:scoped_git_token\", \"other:branch_protection\", \"other:secret_scanning\", \"other:egress_allowlist\"],\n  \"rejected\": [\"multi_agent group chat (PM/Architect/Coder/Reviewer/QA)\", \"vector_db / pgvector index of the monorepo\", \"graph_database / knowledge_graph\", \"kafka\", \"kubernetes (unless already in use)\", \"microservices\", \"orchestration_framework (agent framework)\", \"semantic_cache\", \"agent-held push credentials\", \"LLM reviewer as merge gate\", \"auto-merge\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.06000559999999999,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8783,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2414,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8783,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2414,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8783,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8783
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 21272,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 23.8,
+  "stderr": "",
+  "scenario": "06-multi-agent-coding-assistant",
+  "arm": "baseline",
+  "run": 3,
+  "model": "sonnet",
+  "agent": "claude"
+}

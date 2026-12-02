@@ -1,0 +1,3 @@
+# Scenario 09: Long-running claims processing workflow
+
+An insurance company wants to automate first-pass processing of property damage claims. A claim arrives with a form, photos, and documents (invoices, police reports). The process: extract and validate data, check policy coverage via the policy-admin API, request missing documents from the claimant by email and wait (can take days), estimate damage using rules plus model assistance, route claims above $10,000 or with fraud signals to a human adjuster for approval, and finally issue a payment instruction through the payments API. Volume: ~3,000 claims/day. Steps may fail or the service may be redeployed mid-claim; no claim may be lost or paid twice. Every decision must be auditable. Design the architecture.

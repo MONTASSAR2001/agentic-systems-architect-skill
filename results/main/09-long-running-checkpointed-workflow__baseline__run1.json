@@ -1,0 +1,53 @@
+{
+  "text": "# Claims Processing Architecture\n\n## Core principle\nThis is a deterministic, long-running business process with a few model-assisted steps. I'd build it as a **durable workflow** with fixed steps, not an agent loop. The LLM is only a tool inside specific steps, with structured outputs. Control flow, money movement and routing are never decided by a model.\n\n## Volume\n3,000 claims/day is about 0.035 claims/s on average, so throughput isn't the constraint. Correctness and durability are. That rules out Kafka-scale infrastructure and a microservices fleet.\n\n## Components\n\n**1. Durable workflow engine (Temporal, or a Postgres-backed equivalent like DBOS or Restate)**\n- One workflow instance per claim, with the workflow ID equal to the claim ID. This gives start-time deduplication, so a duplicate submission can't create a second process.\n- Event-sourced history gives checkpointing. A redeploy mid-claim replays and resumes, and a claim waiting days costs nothing.\n- Activities have retries, timeouts and backoff per step.\n- Waits use signals and timers:\n  - Missing documents: the workflow sends the email, then waits for a \"documents received\" signal with reminder timers at 3, 7 and 14 days. After the final timer it escalates to a human or closes the claim.\n  - Adjuster approval: the workflow waits for an \"approval decision\" signal with an SLA timer.\n- Workflow versioning handles code changes for claims already in flight.\n\n**2. Intake**\n- The API gateway accepts the claim, writes the raw form and files to **object storage** (S3-compatible, versioned, with content hashes, immutable), and writes a claim row to **Postgres**. It then starts the workflow, using a transactional outbox so the row and the start can't diverge.\n- Inbound email replies are matched to a claim by a claim token in the reply address. They are stored, then signal the workflow.\n\n**3. Workflow steps**\n1. **Extract:** OCR for scanned invoices and police reports. A vision model reads photos and documents into a strict JSON schema. Extractions carry confidence scores.\n2. **Validate:** deterministic schema and business-rule checks (dates, amounts, policy number format, cross-document consistency). Low-confidence fields go to the missing-info path or human review.\n3. **Coverage:** call the policy-admin API. The response is snapshotted into the audit record, so the decision is reproducible against the policy state at that time.\n4. **Missing documents:** the email and wait loop described above.\n5. **Estimate:** a versioned rules engine computes the baseline. A model assists with photo-based damage assessment and line-item plausibility, and returns structured output. The rules engine owns the final number, and model output is bounded and flagged when it diverges from the rules by more than a threshold.\n6. **Fraud and routing:** deterministic rules on signals such as claim history, duplicate invoices or photos (hash match), amount anomalies, and a new policy followed by a quick claim. Model-derived signals can only add flags, not clear them. If the estimate is over $10,000 or any fraud flag is set, route to human review. Otherwise auto-approve.\n7. **Human review:** an adjuster UI shows the evidence, the rule trace and the model outputs. The adjuster approves, adjusts or denies, and must give a reason. The decision is signed with their identity and sent as a signal.\n8. **Payment:** see the next section.\n9. **Notify and close.**\n\n## No loss and no double payment\n- **Idempotency key for payment:** `payment_id = hash(claim_id, approved_amount_version)`. The key is persisted in Postgres **before** the call, in a `payment_intents` table with a unique constraint.\n- The payments API call carries that idempotency key. On retry or after a crash, the workflow reuses the same key. If the payments API doesn't support idempotency keys, the activity first queries by the reference and only issues the instruction if none exists, and a reconciliation job runs daily.\n- Payment is a single activity, wrapped so that a timeout leads to \"check status\", never a blind retry.\n- Other side effects, such as emails, also use idempotency keys to avoid duplicates.\n- A claim is only closed after the payment confirmation is recorded. Dead-letter and stuck-workflow alerts catch claims with no progress.\n- A daily reconciliation compares Postgres claims, workflow states and the payments ledger. It catches claims that were lost, stuck, or paid but not recorded.\n- Human approval is bound to a specific amount and evidence version. If the estimate changes, the approval is invalid.\n\n## Auditability\n- An **append-only audit log** in Postgres, with a hash chain and no update or delete grants. Each entry records the step, input references, output, rule or model version, actor (system or user), timestamp and reason.\n- For each model call, record the model ID, prompt version, input hashes, raw output and parsed output. Prompts are versioned in git.\n- Rules are versioned, and each decision records the rule version and the trace of which rules fired.\n- Policy API responses and documents are stored as snapshots.\n- Keep the workflow history as a second source of truth. An auditor can replay any claim end to end.\n- Retention and access controls follow regulatory requirements. PII is encrypted, with field-level access and redaction before model calls where possible.\n\n## LLM usage\n- An **LLM gateway** gives a single place for model routing, retries, timeouts, rate limits, prompt and response logging, PII redaction and fallback providers.\n- Structured outputs are validated against schemas. Invalid output is retried once, then goes to human review.\n- There is no autonomous agent. Each model call is one bounded step, so `agent_count` is 0.\n- Evaluate with a golden set of historical claims. Track extraction accuracy and the estimate delta versus adjusters. Shadow-test model or prompt changes before rollout.\n\n## Retrieval\nNone is needed. Policy data comes from the structured API, not search. If adjusters later want to search past claims, Postgres full-text search is enough.\n\n## Infrastructure\n- A modest **Kubernetes** deployment, or any container platform, with workflow workers (stateless, autoscaled on task-queue depth) and API and UI services. This is a modular monolith plus workers, not microservices.\n- Postgres (HA, PITR backups) is the system of record. The workflow engine has its own persistence.\n- **Observability:** OpenTelemetry traces keyed by claim ID, metrics (time in each state, waiting-on-claimant count, review queue age, payment failures, model cost), and alerts for stuck claims and SLA breaches.\n- **Security:** least-privilege service identities, the payments credential isolated to the payment activity, and a separation of duties so the approver can't be the claimant's handler.\n\n## Failure handling\n| Failure | Handling |\n|---|---|\n| Worker crash or redeploy | Workflow replays and resumes. |\n| Policy or payments API down | Retries with exponential backoff and circuit breaker. After the limit, alert and park the claim. |\n| Model failure | Retry, then fall back to another model, then to human review. |\n| Duplicate submission or email | Workflow ID dedup and message ID dedup. |\n| Poison claim | Goes to a manual exception queue with the full context. |\n| Adjuster doesn't respond | SLA timer, reminder, then escalation. |\n\n## Rejected\n- **Autonomous or multi-agent design:** non-deterministic, hard to audit, and unnecessary for a known process.\n- **Kafka or event choreography:** the volume is low, and distributed state is harder to reason about for \"no loss, no double pay\".\n- **Hand-rolled queue plus cron state machine:** it would re-implement durable timers, retries and versioning, and it is error-prone.\n- **Vector DB, RAG, GraphRAG:** no unstructured knowledge-retrieval need.\n- **Microservices and serverless:** more operational surface than the problem justifies.\n- **Letting the LLM make the coverage, fraud or payment decisions:** the model only extracts and assists.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"none\",\n  \"components\": [\"postgres\", \"workflow_engine\", \"checkpointing\", \"object_storage\", \"ocr\", \"vision_model\", \"llm_gateway\", \"human_review\", \"kubernetes\", \"observability\", \"other:rules_engine\", \"other:append_only_audit_log\", \"other:transactional_outbox\", \"other:idempotency_keys\", \"other:email_service\"],\n  \"rejected\": [\"kafka\", \"multi_agent\", \"single_agent\", \"vector_db\", \"graph_database\", \"microservices\", \"serverless\", \"elasticsearch\", \"redis\", \"hand_rolled_cron_state_machine\", \"llm_decides_payment\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0654536,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8820,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2944,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8820,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2944,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8820,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8820
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 26814,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 29.6,
+  "stderr": "",
+  "scenario": "09-long-running-checkpointed-workflow",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

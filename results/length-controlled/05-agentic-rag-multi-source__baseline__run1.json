@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: CSM Assistant\n\n## Core idea\nOne **router + single bounded agent**, not a multi-agent swarm. Structured systems (CRM, Zendesk, warehouse) are queried live through permission-scoped tools. Unstructured text (docs, playbooks) is searched through a hybrid index. A cheap classifier up front keeps simple questions on a fast path.\n\n## Request flow\n\n1. **API gateway and auth.** The CSM signs in with SSO. The gateway resolves their identity and calls Salesforce for their assigned account IDs, with a short TTL cache in Redis. The result is an **entitlement set** that is attached to the request context. The LLM never sees it as something it can change.\n\n2. **Router (small, fast model, ~300 ms).** It classifies the question into one of three paths:\n   - **Simple knowledge** (docs or playbook lookup): *fast path*.\n   - **Single-source account lookup** (for example \"who is Acme's renewal owner?\"): *fast path with one tool*.\n   - **Investigative, multi-source**: *agent path*.\n   \n   The router also resolves the account name to an account ID, then checks it against the entitlement set. If the CSM isn't assigned to the account, the request is refused here, before any data is fetched.\n\n3. **Fast path (target <5 s, typically 2\u20133 s).** This is a fixed workflow with no agent loop:\n   - Hybrid retrieval (BM25 plus vector, fused, then reranked) over docs and playbooks.\n   - One generation call with citations, streamed.\n   - A semantic cache sits in front for repeated doc questions. It is used only for account-independent content, never for account data.\n\n4. **Agent path (target <45 s).** A single tool-using agent, such as Sonnet-class, runs a loop with a step cap of about 8 and a time budget of about 40 s. The tools are:\n   - `crm_query(account_id, \u2026)`: Salesforce, read-only, wrapped by us.\n   - `tickets_search(account_id, date_range, \u2026)`: Zendesk.\n   - `usage_query(account_id, metric, period)`: **parameterized templates or a semantic layer**, not free-form SQL. If the model writes any SQL, it runs against row-level-security views, scoped by the entitlement set.\n   - `search_knowledge(query)`: the hybrid index.\n\n   The system prompt tells the agent to issue independent tool calls in parallel. For \"Acme usage drop\" that means usage, tickets and CRM in one turn, then playbook search informed by the findings. Typical depth is 2\u20133 turns.\n\n5. **Cited answer.** Every tool result is normalized into an **evidence record** with a stable ID, source system, record ID or URL, timestamp and snippet. The agent must emit claims as `[E12]`-style references. A **verifier step** (a deterministic check plus a small-model check) confirms that each sentence has a valid evidence ID and that the cited snippet supports the claim. Sentences that fail are dropped or marked \"unverified\". The UI renders citations as links to the Salesforce record, Zendesk ticket, the query behind the usage chart, or the doc section.\n\n## Data layer\n\n- **Postgres** with `pgvector` and built-in full-text search holds chunks, embeddings and metadata for ~3,000 doc pages and ~200 playbooks. That is only tens of thousands of chunks, so a dedicated vector DB or Elasticsearch adds no value. Playbooks and docs carry metadata (product, version, audience) as filters.\n- **Hybrid retrieval plus reranker.** Exact terms like error codes and feature names need BM25. Paraphrased questions need vectors. Chunking follows headings, and each chunk keeps its doc title and section path.\n- **Ingestion** is a scheduled and webhook-driven job queue that re-indexes changed docs. Each chunk keeps its source version for citation.\n- **Live queries, not replication, for CRM, tickets and usage.** Copying them into a vector index would create staleness and a second permission model to keep in sync. Zendesk ticket text is searched through Zendesk's own API. If its search proves too weak, we add a nightly summarized ticket index, filtered per account.\n- **Warehouse** queries use a read-only role, timeouts, row limits and partition filters.\n\n## Security and access control\n\n- **Enforcement lives in the tool layer, not the prompt.** Every tool wrapper injects or validates `account_id \u2208 entitlement set` and rejects anything else. The model cannot widen scope, even through prompt injection from ticket text.\n- Calls to Salesforce and Zendesk use a service identity, but our wrapper applies the filter. The warehouse uses RLS views.\n- Docs and playbooks are visible to all CSMs. Any playbook tagged restricted gets an audience filter.\n- Ticket and CRM content is treated as **untrusted data**. It is delimited in the prompt, and the agent has no write tools and no outbound network tools.\n- Audit log: user, question, tools called, evidence IDs and the answer.\n\n## Latency and reliability\n\n- Stream tokens and show progress (\"checking tickets\u2026\").\n- Parallel tool calls, per-tool timeouts of about 8 s, and partial results. If Zendesk times out, the answer says so rather than guessing.\n- Prompt caching for the system prompt and tool definitions.\n- The router can escalate: if a fast-path answer's retrieval confidence is low, it retries on the agent path.\n- Analytics results are summarized before they enter the context (aggregates, not raw rows).\n\n## Why this shape\n\n- A **workflow for fast paths** is cheaper and more predictable than an agent. The agent is only worth its latency on investigative questions, where the next query depends on what came back.\n- **One agent**, because the sub-tasks are small and share evidence. Multiple agents would add handoff latency and make citation tracking harder, with little gain inside a 45 s budget.\n- **MCP** servers wrap the three external systems. The tool contract and the entitlement check then live in one place and can be reused.\n\n## Operations\n\n- Observability: traces per request, with tool latency, token cost, citation-verifier failure rate, and a refusal and permission-denial dashboard.\n- Eval sets: ~100 questions with gold evidence, including cross-account leakage attacks and injected ticket text. These run in CI against prompt and model changes.\n- Human feedback (thumbs and \"wrong citation\" flags) feeds the eval set.\n- A deployment of one stateless service on a managed container platform, plus Postgres and Redis. No Kubernetes or microservices are needed for 120 users.\n\n## Rejected\n- **Multi-agent** (one per source): handoff latency, and it complicates citations and permissions.\n- **Graph or knowledge graph**: the relationships between account, tickets and usage are already keyed by account ID.\n- **Dedicated vector DB or Elasticsearch**: the corpus is too small to justify them.\n- **Ingesting CRM, tickets and usage into the index**: staleness and duplicate ACLs.\n- **Free-form text-to-SQL with broad access**: a security and correctness risk.\n- **Long-context stuffing of all docs**: too slow and costly for the 5 s target.\n- **Kafka and a workflow engine**: no durable multi-hour processes.\n\n```json\n{\n  \"control_flow\": \"single_agent\",\n  \"agent_count\": 1,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"redis\", \"job_queue\", \"semantic_cache\", \"llm_gateway\", \"mcp\", \"observability\", \"human_review\", \"other:entitlement_enforcement_layer\", \"other:citation_verifier\", \"other:query_router\", \"other:semantic_layer\"],\n  \"rejected\": [\"multi_agent\", \"graph_database\", \"knowledge_graph\", \"dedicated_vector_db\", \"elasticsearch\", \"kafka\", \"workflow_engine\", \"kubernetes\", \"microservices\", \"long_context\", \"free_form_text_to_sql\", \"replicating_crm_tickets_into_index\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0633156,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8863,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2713,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8863,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2713,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8863,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8863
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 23896,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 26.5,
+  "stderr": "",
+  "scenario": "05-agentic-rag-multi-source",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

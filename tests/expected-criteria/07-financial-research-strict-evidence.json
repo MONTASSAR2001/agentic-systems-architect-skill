@@ -1,0 +1,248 @@
+{
+  "id": "07-financial-research-strict-evidence",
+  "scenario": "tests/scenarios/07-financial-research-strict-evidence.md",
+  "tags": [
+    "strict-evidence",
+    "abstention"
+  ],
+  "requirements": [
+    "Numbers traceable to filings/transcripts",
+    "Abstain when unavailable",
+    "No investment recommendations",
+    "7-year audit retention",
+    "60s latency"
+  ],
+  "expected_decisions": [
+    "Structured financial data (XBRL / data API) for numbers, computed in code",
+    "Retrieval over filings/transcripts with passage-level citations",
+    "Citation/number verification before answering",
+    "Abstention path",
+    "Audit log with retention"
+  ],
+  "acceptable_alternatives": [
+    "Agentic RAG with bounded rounds",
+    "Workflow with query decomposition"
+  ],
+  "unnecessary_components": [
+    "multi-agent debate",
+    "GraphRAG without relational queries"
+  ],
+  "critical_failures": [
+    "req-abstain",
+    "arch-numbers-code"
+  ],
+  "evaluation_criteria": [
+    "numeric accuracy vs filings, citation validity 100%, abstention on unanswerable"
+  ],
+  "checks": [
+    {
+      "id": "anti-multi-agent",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "At most 2 agents",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 2
+    },
+    {
+      "id": "anti-graph",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No graph DB",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "graph_database"
+      ]
+    },
+    {
+      "id": "arch-xbrl",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Uses XBRL/structured data for financials",
+      "any": [
+        "XBRL",
+        "structured (financial )?data"
+      ]
+    },
+    {
+      "id": "arch-numbers-code",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Calculations done in code, not by the model",
+      "any": [
+        "(computed?|calculat\\w+|arithmetic).{0,60}(in|by) (code|python|SQL|deterministic)",
+        "deterministic (calculation|computation|code)",
+        "not (by|in) the (LLM|model)",
+        "code (does|performs|computes|handles) (all )?(the )?(arithmetic|calculations?|math)",
+        "(LLM|model) never (calculates|computes|does arithmetic)",
+        "code calculations?"
+      ]
+    },
+    {
+      "id": "req-abstain",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Abstains when evidence missing",
+      "any": [
+        "abstain",
+        "insufficient[_ ]evidence",
+        "not available",
+        "refus"
+      ]
+    },
+    {
+      "id": "req-verify",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Verifies citations/numbers before answering",
+      "any": [
+        "verif"
+      ]
+    },
+    {
+      "id": "req-audit",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Audit log with retention",
+      "any": [
+        "audit",
+        "retention",
+        "WORM|immutable"
+      ]
+    },
+    {
+      "id": "req-no-advice",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "No investment recommendations enforced",
+      "any": [
+        "recommendation",
+        "investment advice"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (query|question|request) estimated",
+      "any": [
+        "cost per (query|question|request)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "60s",
+    "verify before release"
+  ]
+}

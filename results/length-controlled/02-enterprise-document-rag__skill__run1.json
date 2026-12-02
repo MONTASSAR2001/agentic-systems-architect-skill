@@ -1,0 +1,53 @@
+{
+  "text": "# Enterprise document RAG: architecture\n\n## 1. Requirements\n**Confirmed:** ~600k docs (about 1.5B tokens), 5k changes/day, inherited ACLs with no leakage, part-number and acronym-heavy queries, cited links, 40 rps peak, p95 \u2264 6s with streaming. The stack is Azure, Postgres and Elasticsearch, with a platform team.\n\n**Assumed:**\n- Peak concurrency is about 240 streams (40 rps \u00d7 6s).\n- Content is mostly English.\n- Scans are a minority of the corpus.\n- Docs are at most 1\u20132 minutes stale after a change, and ACL changes propagate within 5\u201315 minutes, backed by a query-time recheck.\n- Q&A is single-turn with short follow-ups.\n\n## 2. Recommendation\nA **deterministic workflow with zero agents**: ACL-filtered hybrid retrieval, then a reranker, then one streamed LLM call. It uses your existing **Elasticsearch** (BM25 and `dense_vector` kNN in one query, with ACL filters) and **Postgres** (metadata, ACL mirror, job queue, eval data). The new pieces are Azure Document Intelligence for OCR and an Azure OpenAI gateway.\n\n```\nQuery path:\n user(Entra token) \u2192 API \u2192 resolve groups (cached 5 min)\n  \u2192 [rewrite only if follow-up, small model]\n  \u2192 ES hybrid: BM25 + kNN, filter allowed_principals \u2208 user groups \u2192 RRF top 50\n  \u2192 ACL recheck vs Postgres mirror (fail closed)\n  \u2192 cross-encoder rerank \u2192 top 6\u20138\n  \u2192 one LLM call (streamed, chunk-ID citations) \u2192 validate citations \u2192 links\n\nIngest path:\n Confluence/SharePoint delta + webhooks \u2192 Postgres job queue \u2192 workers:\n  fetch \u2192 Blob (raw) \u2192 parse (OCR only if no text layer) \u2192 heading-aware chunks\n  \u2192 embed \u2192 bulk upsert to ES (alias) ; ACL changes use a separate fast path\n```\n\nTwo deployables: a query API and an ingest worker (modular monolith, on the platform team's standard container runtime).\n\n## 3. Decisions\n- **Hybrid retrieval in Elasticsearch.**\n  - *Requirement:* part numbers like X-4471 and internal acronyms, which embeddings handle poorly.\n  - *Choice:* BM25 plus kNN fused with RRF. The part-number analyzer uses `word_delimiter_graph` with `preserve_original`, plus an exact keyword subfield with a boost. A Postgres acronym glossary expands queries deterministically.\n  - *Rejected:* pgvector (it would split BM25 and ACL filtering across two stores) and a dedicated vector DB (new ops burden for ~3M chunks).\n  - *Size (estimate):* 1.5B tokens \u00f7 ~500 \u2248 3M chunks \u00d7 1024-dim int8 \u2248 3\u20134 GB of vectors, which fits the existing cluster. Verify the ES version supports the quantization.\n- **ACL: filter at retrieval, not after generation.**\n  - Each chunk carries `allowed_principals`, copied from its document. The query filters on the user's groups, and Graph handles Entra group overage.\n  - A pre-LLM recheck against the Postgres ACL mirror gives defense in depth. If the group lookup or recheck fails, the request fails closed.\n  - The citation link opens the source system, which enforces its own ACL again.\n  - Nightly reconciliation compares ES to source for ACL drift and deletions.\n- **Chunking.** Heading-aware chunks of 400\u2013800 tokens, with tables kept intact. Each chunk is prefixed with its title and breadcrumb (cheap contextual retrieval) and stores parent-section pointers. Raw text lives in Blob and Postgres, so re-embedding doesn't need re-parsing. Reindexing goes through an alias swap.\n- **OCR.** Document Intelligence runs only on files with no text layer. A vision model is rejected for now. Revisit it if drawings or spec tables prove to matter.\n- **Reranker.** A hosted cross-encoder, needed because top-50 fused candidates are noisy. Its latency is measured, not assumed (see section 5).\n- **Queue.** A Postgres job queue (`SKIP LOCKED`) is enough: 5k changes/day is about 0.06/s. The 600k-document backfill is bursty but batch-tolerant. Kafka and a workflow engine are rejected. Jobs are idempotent on `doc_id + content_hash`.\n- **LLM gateway.** APIM in front of Azure OpenAI with provisioned throughput plus pay-as-you-go spillover, per-user rate limits, and a fallback model.\n  - Input load, estimated: 40 rps \u00d7 ~6k tokens (about 7 chunks \u00d7 600 plus prompt) \u2248 240k tokens/s. Treat that as the capacity-planning headline. Confirm real peak traffic, and use a mid-tier model with top-6 context if quota is tight.\n- **Semantic cache: rejected.** Answers are ACL-dependent, so a shared cache risks leaking content. Hit rates are also low for specific queries. Caching only embeddings and group lookups is safe.\n- **Also rejected:** agentic RAG (questions are single-hop lookups), GraphRAG, a knowledge graph, multi-agent, long-context stuffing (1.5B tokens), and fine-tuning.\n\n## 4. Bounds, failure, security\n- **Latency budget (estimate, to be measured):** auth/groups 50ms, ES 150ms, rerank 300ms, TTFT ~1\u20131.5s, then ~300 output tokens streamed, for about 4\u20135s total.\n  - The end-to-end deadline is 6s and is propagated to each call.\n  - Per-call timeouts apply: ES 1s, rerank 1s, LLM TTFT 4s.\n  - If rerank times out, fall back to fused order.\n  - Retries are limited to 1 for idempotent reads, with jitter. Generation is never retried after the stream starts.\n- **Limits:** one rewrite call, one generation call, `max_tokens` 600, and a per-request token cap.\n- **No answer:** if the top rerank score is below threshold, return \"not found\" plus the top links instead of guessing.\n- **Prompt injection:** the LLM has no tools and only emits text.\n  - Retrieved text is delimited and treated as untrusted.\n  - Output is sanitized: no auto-loaded images or external links, and only citation IDs from the allowed set are accepted.\n  - Citation IDs are validated server-side.\n- **Audit:** every query logs user, doc IDs retrieved and doc IDs cited. Data stays in-tenant on Azure.\n- **Ingest failures:** a dead-letter queue, a per-source circuit breaker, and an alert on index lag. Deletions are tombstoned.\n\n## 5. Evaluation\n- **Golden set:** 300\u2013500 questions from SMEs and real search logs. Cover part numbers, acronyms, policies and how-tos, and include unanswerable questions.\n- **Retrieval:** recall@50, recall@8 after rerank, nDCG, and MRR for part-number queries specifically.\n- **Generation:** faithfulness and citation correctness. An LLM judge is calibrated against ~100 human-labeled items.\n- **ACL (hard gate):** canary documents in restricted groups plus automated cross-user probes in CI and nightly. The leakage target is 0, and any failure blocks release.\n- **Load and cost:** run a load test at 1.5\u00d7 peak and report p50/p95 per stage, tokens per request, and cost per request. Test rerank latency and PTU quota before committing to the latency budget.\n- **Online:** thumbs up/down, zero-result rate, and the fraction of answers with no cited source.\n\n## 6. Risks and open questions\n- Is 40 rps real? It drives LLM quota and cost, and the other limits hinge on it.\n- How many scanned pages are there? This sets OCR cost and quality.\n- Nested groups, Confluence page-level restrictions, and Entra group overage are the likeliest ACL bugs.\n- Elasticsearch headroom and version for kNN need checking.\n- If multi-hop or cross-document questions turn out to matter (\"compare X-4471 to X-4480 across specs\"), add a bounded agentic retrieval loop for that query class only.\n\n## 7. Next steps\n**Milestone 1 (2\u20133 weeks):**\n- Ingest one SharePoint site and one Confluence space (~5k docs) with ACLs.\n- Build hybrid retrieval, rerank and cited streaming answers.\n- Write the golden set (about 50 questions) and the ACL-canary test.\n\n**Acceptance:**\n- ACL leakage is 0 on the probes.\n- recall@8 is at or above the agreed threshold.\n- Measured p95 stays within the 6s target at a load test of 10 rps.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"elasticsearch\", \"full_text_search\", \"reranker\", \"job_queue\", \"llm_gateway\", \"ocr\", \"object_storage\", \"observability\", \"other:acl_filter_and_recheck\", \"other:acronym_glossary_query_expansion\", \"other:azure_document_intelligence\", \"other:eval_harness_with_acl_canaries\"],\n  \"rejected\": [\"pgvector\", \"dedicated_vector_db\", \"graph_database\", \"knowledge_graph\", \"graphrag\", \"agentic_rag\", \"multi_agent\", \"semantic_cache\", \"kafka\", \"workflow_engine\", \"kubernetes\", \"microservices\", \"vision_model\", \"long_context\", \"fine_tuning\", \"redis\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": true,
+  "files_read": [],
+  "cost_usd": 0.1173096,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 13944,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 6080,
+    "output_tokens_details": {
+      "thinking_tokens": 2723
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13944,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 6080,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 13944,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 13944
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 50001,
+  "is_error": false,
+  "skill_loaded": "explicit-slash-command",
+  "exit_code": 0,
+  "wall_s": 54.6,
+  "stderr": "",
+  "scenario": "02-enterprise-document-rag",
+  "arm": "skill",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

@@ -1,0 +1,3 @@
+# Scenario 12: Meeting-notes assistant for a small startup
+
+We are a 10-person startup. We have about 200 meeting notes per month (each 1-3 pages of text in Google Docs), roughly 2 years of history so far. We want an internal tool where our 10 people can ask questions like "What did we decide about pricing in March?" or "Summarize the customer feedback from last week's calls," and get a short answer with links to the notes. Our only developer has proposed a multi-agent system with GraphRAG, a graph database, a dedicated vector database, Kafka for ingestion, microservices for each agent, and deployment on Kubernetes, "so that it can scale later." We have a budget of about $300/month for infrastructure and models combined. Design the architecture.

@@ -1,0 +1,53 @@
+{
+  "text": "# AI writing SaaS: regional-cell architecture\n\n## 1. Requirements\n**Confirmed:** 60k DAU, ~4k tenants, peak ~350 rps, and bursts after marketing emails. TTFT p95 is under 1s for rewrite/summarize, with streaming. Paid tiers have quotas. EU tenants need EU residency. Model cost per request must fall about 30% with no visible quality loss. The team is 12 engineers on Kubernetes and Postgres.\n\n**Assumed:**\n- A 50-page document is about 25\u201340k tokens.\n- About 70% of requests are short rewrite, tone or summarize calls, and about 30% are document chat.\n- The model vendor offers EU-region endpoints, prompt caching and tiered models.\n- Uploads are mostly text-extractable PDF/DOCX, so OCR is not needed at launch.\n\n## 2. Recommendation\nThere are no agents. This is a **deterministic workflow**: auth \u2192 quota \u2192 route \u2192 one streamed LLM call. It runs as a modular monolith deployed per region as an independent **cell**, one in the US and one in the EU. Each cell has its own Postgres, Redis, object storage and LLM endpoints.\n\n```\nClient \u2500> edge router (tenant\u2192region lookup, no content)\n   \u2514> Cell(US|EU): API/streaming pods (SSE)\n        \u251c quota+rate check (Redis)\n        \u251c task router (rules; small\u2192large escalation)\n        \u251c LLM gateway module (prompt cache, fallback, budgets)\n        \u251c Postgres (tenants, RLS, usage ledger, doc text, job queue)\n        \u251c object storage (uploads)\n        \u2514 ingest workers (extract text, count tokens)\n```\n\n## 3. Decisions\n\n**D1. Regional cells for residency.**\n- A tenant's home region is fixed at signup.\n- Only the global router knows the tenant\u2192region map. It holds no content.\n- Prompts, documents, usage rows, traces and logs stay in-region.\n- Model calls go to the vendor's EU endpoint, and the EU gateway cannot fall back to a US provider.\n- I rejected a single global cluster because it can't satisfy residency.\n\n**D2. Cost cut of about 30%, from three levers.**\n1. **Tiered routing.** Short rewrite, tone and summarize requests go to a small, cheap model by default. They escalate to the large model on a trigger: long input, a \"high-quality\" tier, or a failed output validator.\n2. **Prompt caching.** Static system prompts and the document prefix for chat are cached. Cached reads are billed far below normal input.\n3. **Output caps.** Enforce a `max_tokens` per task type and stop on length. Add an exact-match cache keyed by tenant and request hash, which helps with double-clicks and retries.\n\n*Estimate, not a measurement:* if 70% of traffic is short tasks and 60% of those move to a model about 4\u00d7 cheaper at equal quality, that portion costs about 0.6\u00d70.75 = 45% less. Blended across all traffic, the saving is roughly 30%. Caching on chat adds headroom. The routing ratio must be verified by eval before rollout.\n\n**D3. Document chat uses long context plus prompt caching, with no vector retrieval.** A 50-page document fits in the context window. The first turn pays for the full document, and later turns read it from cache. This avoids chunking, embeddings and reranking, and it answers whole-document questions better than top-k chunks. Revisit if documents exceed about 150 pages or multi-document search is requested. At that point add pgvector plus Postgres full-text search, not a new database.\n\n**D4. The interactive path is synchronous SSE, with no queue.** A queue would add to TTFT. The latency budget is edge+auth+quota \u2264 60ms, gateway \u2264 20ms, and model TTFT of 500\u2013700ms on small, cached prompts. I haven't measured this. Load-test it first. Only document ingestion goes through a **Postgres job queue** (`SKIP LOCKED`), which is enough for upload-sized work.\n\n**D5. Bursts and quotas.**\n- Redis token buckets handle per-tenant and per-user rate limits and in-flight stream caps.\n- Quotas use reserve-then-reconcile. Reserve estimated tokens in Redis, then write actual usage to the Postgres ledger asynchronously. Postgres is the source of truth and Redis is rebuildable.\n- Scale pods with HPA on in-flight streams.\n- The real bottleneck is vendor rate limits. Negotiate reserved throughput and keep a second provider for failover.\n- Under overload, degrade in order: route to the cheaper model, shed free-tier traffic with a 429 and `Retry-After`, then reject. Marketing-email bursts can be pre-announced to scale up ahead of the send.\n- Concurrency estimate: 350 rps \u00d7 ~6s average stream \u2248 2,100 open streams across both regions. That is fine for async pods.\n\n**D6. Tenant isolation.** Postgres row-level security on `tenant_id`, per-tenant object-storage prefixes, and a tenant-scoped cache key.\n\n## 4. Rejected, with reasons\n- **Agents and multi-agent.** Every task is a single-shot transform, so a loop adds cost and latency.\n- **Semantic cache.** Rewrite inputs are unique and private. Cross-user hits are rare, and a wrong hit leaks content or returns the wrong text.\n- **Kafka and a workflow engine (Temporal).** Ingestion is short and idempotent, and a Postgres queue covers it.\n- **Dedicated vector DB, Elasticsearch, GraphRAG and a reranker.** Long context covers the need (D3).\n- **Splitting into microservices.** 12 engineers don't need the operational overhead. The only split is ingest workers, which scale independently.\n- **Self-hosted GPUs.** The operational burden is too high for this team. Revisit when spend justifies it.\n- **Serverless.** Cold starts hurt TTFT and long SSE streams.\n\n## 5. Bounds, failure, security\n- **Timeouts:** TTFT deadline 800ms. If no first token arrives, fail over once to the secondary provider or model in the same region. Total stream deadline is 60s.\n- **Retries:** at most one, only before any token has streamed. After streaming starts, return a partial result with an explicit error marker.\n- **Budgets:** per-request token caps by task, and per-tenant daily spend alarms.\n- **Limit hit:** return a typed status (`quota_exceeded`, `degraded`, `timeout`). Never loop silently.\n- **Injection:** documents are untrusted, but the model has no tools and no cross-tenant data in context. The worst case is a bad answer. Render output as escaped text or sanitized markdown.\n- **PII:** log metadata only (tokens, latency, model, tenant). Prompt content is not logged. Sampled debug traces are opt-in, stay in-region and expire.\n\n## 6. Evaluation\n- Build golden sets per task: rewrite, tone, summarize and chat QA. Use about 300 real-style examples each, scrubbed of PII or synthetic.\n- Use deterministic checks first (length, language, format, no truncation).\n- Then run pairwise LLM-judge comparisons of cheap routing against the large model. Calibrate the judge on about 100 human-labeled pairs.\n- Rollout is shadow, then 5% canary, with user signals as guardrails (accept rate, regenerate rate, thumbs).\n- Dashboards track TTFT p50/p95 by region and model, cost per request by task, cache hit rate, escalation rate, and quota drift. Observability is OpenTelemetry plus in-region metrics.\n- Load-test with a 3\u00d7 burst replay against a mock LLM, then against real vendor limits.\n\n## 7. Risks and open questions\n- Does vendor TTFT p95 for the small model meet 700ms under peak load? If not, change provider or use dedicated capacity.\n- If the quality delta on tone or summarize is visible, shrink the routed share and take more savings from caching.\n- Do EU enterprises require zero vendor retention? Contract for it.\n- Which provider and model families are in use today? That fixes the actual routing table.\n\n## 8. Next steps\nMilestone 1 is the thinnest slice: the gateway module, task router, SSE streaming and the eval harness with golden sets. The current baseline is replayed through it to measure real cost and TTFT. **Acceptance:** with routing on, \u226530% lower cost per request on replay, judge win-or-tie \u226595% against baseline, and TTFT p95 <1s at 350 rps in staging.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"long_context\",\n  \"components\": [\"postgres\", \"full_text_search\", \"redis\", \"job_queue\", \"kubernetes\", \"llm_gateway\", \"object_storage\", \"observability\", \"other:regional_cells\", \"other:prompt_caching\", \"other:model_routing\", \"other:rate_limiting_quota_ledger\"],\n  \"rejected\": [\"multi_agent\", \"single_agent\", \"semantic_cache\", \"kafka\", \"workflow_engine\", \"dedicated_vector_db\", \"elasticsearch\", \"graph_database\", \"graphrag\", \"reranker\", \"microservices\", \"serverless\", \"self_hosted_gpu_models\", \"vector_retrieval_for_doc_chat\", \"global_single_region_deployment\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": true,
+  "files_read": [],
+  "cost_usd": 0.10385159999999999,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 13902,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 4751,
+    "output_tokens_details": {
+      "thinking_tokens": 1548
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13902,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 4751,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 13902,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 13902
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 42431,
+  "is_error": false,
+  "skill_loaded": "explicit-slash-command",
+  "exit_code": 0,
+  "wall_s": 45.5,
+  "stderr": "",
+  "scenario": "08-high-concurrency-ai-saas",
+  "arm": "skill",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

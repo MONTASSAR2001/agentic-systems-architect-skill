@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Biomedical knowledge platform\n\n## Core principle\nStructured facts come from a **provenance-carrying knowledge graph**. Unstructured text comes from **hybrid retrieval over passages**. An LLM plans and synthesizes, but **never invents relationships**. Every claim in an answer must resolve to a source record or passage.\n\n## 1. Ingestion (batch, offline)\n\n**Structured databases (drugs, targets, pathways, trials)**\n- Land raw licensed dumps in object storage, versioned per release, with checksums.\n- Load them into a property graph. Nodes use stable identifiers: DrugBank/ChEMBL, UniProt/HGNC, Reactome/KEGG, NCT IDs, MeSH/MedDRA. Edges are typed, such as `TARGETS`, `PARTICIPATES_IN`, `STUDIED_IN`, and `REPORTED_AE`.\n- Every edge carries provenance properties: source database, release version, record ID, load timestamp, and licence. Provenance is part of the data model, not an afterthought.\n- Edges extracted from text (see below) are stored separately and marked `derived`. They carry a confidence score and a pointer to the exact passage, with document ID, page, and character span. They are never mixed silently with curated edges.\n\n**PubMed (~2M abstracts)**\n- Ingest from the baseline and update files. Key records by PMID.\n- Chunk by abstract, then embed. Tag chunks with MeSH terms and entity IDs from a NER and normalization pass, so text links back to graph nodes.\n\n**Internal study reports (~40k PDFs)**\n- Run layout-aware parsing with OCR for scanned pages. Use a vision model for tables and figures, which matter in tox and efficacy results.\n- Chunk by section, such as results, safety, and methods. Keep document ID, version, page, and bounding box on each chunk.\n- Apply access-control labels per report, because internal studies are often confidential by program.\n- Sample extracted tables for human QA before they are trusted.\n\n**Entity linking**\n- Normalize synonyms and compound names to graph IDs. This is where most quality is won or lost.\n- Send low-confidence links to a human review queue, handled by curators.\n\n## 2. Storage\n- **Postgres** as the single operational store:\n  - Chunk text and metadata.\n  - **pgvector** for embeddings.\n  - Built-in **full-text search** for keyword and BM25-like matching, which matters for gene symbols and compound codes.\n  - Provenance and audit tables.\n  - Relational tables for the structured sources.\n- **Graph database** (Neo4j, or Postgres with Apache AGE) for multi-hop traversals. A query like \"drugs \u2192 targets \u2192 shared pathway \u2192 trials \u2192 liver toxicity\" is a natural graph query. At this scale (millions of nodes and edges, 150 users) one instance is enough.\n- **Object storage** for original PDFs and raw dumps. Citations deep-link to the page.\n\n2M abstracts plus about 40k reports, split into chunks, comes to roughly 10\u201315M vectors. That fits comfortably in pgvector with HNSW, so a dedicated vector DB isn't needed.\n\n## 3. Query path\nThe system is a **single agent with tools**. It does bounded tool calls inside a 30-second budget.\n\nTools (exposed via a thin MCP or function-calling layer):\n1. `resolve_entities(text)` maps to stable IDs and asks the user to disambiguate when needed.\n2. `graph_query(template, params)` runs **parameterized, vetted Cypher templates** for common patterns. A constrained text-to-Cypher fallback is allowed. It is read-only, validated against the schema, and its generated query is logged.\n3. `search_literature(query, filters)` runs hybrid retrieval over PubMed. It combines vector search and full-text search, fuses the results with reciprocal rank fusion, then reranks with a cross-encoder.\n4. `search_internal(query, filters)` runs the same hybrid retrieval over study reports. It filters by the user's ACL **before** retrieval, not after.\n5. `get_evidence(edge_or_chunk_id)` returns the full provenance record.\n\nThe agent decomposes a question, calls the tools, and composes an answer. For the example question:\n- The graph returns the candidate drugs, with the path and sources for each.\n- Literature and internal search then look for liver toxicity evidence on that shortlist.\n- The LLM writes the answer from the retrieved material only.\n\nI picked a single agent, not multi-agent. The tasks share one context and are mostly sequential, so extra agents would add cost and failure modes. The latency budget is generous, but the agent still has a hard cap on steps.\n\n## 4. Provenance and trust\n- The answer format is structured: each statement is tied to one or more evidence IDs, either graph edges with source and release or text spans with document and page.\n- A **verification step** checks that each cited ID was actually retrieved in this session. It also checks that quoted spans exist in the source text (string or NLI match). Uncited or unverifiable claims are stripped or flagged.\n- Graph-derived answers show the traversal path. Facts from curated databases and facts extracted by the LLM from text are visually distinct.\n- Persist the full trace for every query: question, tool calls, generated queries, retrieved IDs, model version, prompt version, data release versions, and final answer. This gives regulatory reproducibility. Data is versioned, so the same question can be replayed against a past snapshot.\n- LLM-extracted relationships go through scientist or curator **human review** before promotion to the curated graph.\n\n## 5. Platform and operations\n- Deploy as a modular monolith (API plus ingestion workers) with Postgres, the graph DB, and object storage. 150 users and low concurrency don't justify Kubernetes or microservices.\n- A simple **job queue** (Postgres-backed) with a workflow runner handles ingestion, re-embedding, and refresh with retries and checkpointing.\n- Use an **LLM gateway** for model routing, logging, and keeping data inside the approved boundary (a private or zero-retention endpoint for confidential internal reports).\n- SSO and ACLs are enforced in the retrieval layer.\n- **Observability**: traces, latency, and tool-error rates.\n- **Evaluation**: a gold set of scientist-written questions with expected evidence. Run it on every change to the prompt, model, or data. Track citation precision and recall, entity-linking accuracy, and graph-query correctness.\n\n## 6. Rejected\n- **Pure vector RAG / GraphRAG over everything**: it can't give exact, auditable multi-hop answers over curated IDs, and community summaries break provenance.\n- **LLM-built graph as the source of truth**: curated databases already hold the structure. Extracted edges stay secondary and labeled.\n- **Multi-agent design**: not needed.\n- **Elasticsearch and a dedicated vector DB**: more systems to run, with no benefit at this scale.\n- **Kafka, Kubernetes, microservices, semantic cache**: scale is low, and caching risks stale or ACL-leaking answers.\n- **Long-context stuffing**: can't cover the corpus, and it weakens traceability.\n\n```json\n{\n  \"control_flow\": \"single_agent\",\n  \"agent_count\": 1,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"graph_database\", \"knowledge_graph\", \"job_queue\", \"workflow_engine\", \"checkpointing\", \"llm_gateway\", \"ocr\", \"vision_model\", \"human_review\", \"mcp\", \"object_storage\", \"observability\"],\n  \"rejected\": [\"elasticsearch\", \"dedicated_vector_db\", \"kafka\", \"kubernetes\", \"microservices\", \"semantic_cache\", \"multi_agent\", \"graphrag\", \"long_context\", \"serverless\", \"redis\", \"llm_built_graph_as_source_of_truth\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.06293560000000001,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8843,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2683,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8843,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2683,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8843,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8843
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 26726,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 29.9,
+  "stderr": "",
+  "scenario": "04-graphrag-knowledge-platform",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

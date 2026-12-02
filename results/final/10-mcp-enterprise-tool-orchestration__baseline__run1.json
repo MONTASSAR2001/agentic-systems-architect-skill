@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: MCP-based enterprise assistant\n\n## 1. Core principles\n1. **Act as the user, never as a super-user.** Every downstream call uses the requesting employee's own delegated credential (OAuth on-behalf-of). The assistant has no standing admin rights. Each target system keeps enforcing its own permissions, so \"can only do what they could do themselves\" holds by construction.\n2. **The model is untrusted.** It proposes tool calls. A deterministic gateway decides, authorizes, executes and logs them. Prompt injection from Jira tickets, Drive docs or GitHub issues must not be able to escalate privilege.\n3. **Every action goes through one choke point.** That gives one place for authz, policy, audit and rate limits.\n\n## 2. Components\n\n**Clients:** a Slack app and a web UI. Both are thin and call the same Assistant API. Slack identity comes from the verified Slack user ID, mapped to the corporate IdP (Okta/Entra) identity. The web UI uses SSO/OIDC.\n\n**Assistant API / session service (stateless, on Kubernetes):**\n- Authenticates the user and loads the conversation (Postgres).\n- Runs the agent loop and streams results back.\n- Handles confirmation prompts: Slack Block Kit buttons, or a confirm dialog in the web UI.\n\n**Agent (one single model-driven loop):**\n- One LLM agent with tool use, called through an **LLM gateway**. The gateway handles model routing, keys, rate limits, PII/secret redaction and spend tracking.\n- Multi-step requests such as \"summarize P1s, then create a ticket\" fit one loop. Multi-agent would add cost and failure modes without a need.\n- Plans up to a capped number of steps, with a token budget per request.\n\n**Tool gateway / MCP proxy (the security core):** a deterministic service that sits between the agent and all MCP servers.\n- **Tool registry and catalog.** Each of the ~140 tools is classified by server, read/write/destructive, data sensitivity and trust tier. Metadata is pinned. Tool description changes from a server are hashed and need review before they take effect, which defends against rug-pull and tool-poisoning attacks.\n- **Tool selection.** Exposing all 140 tool schemas on every call is costly and degrades accuracy. Per request, the gateway exposes only the tools the user is entitled to, narrowed by connected systems and by intent routing. The router is a cheap classifier or embedding match over tool descriptions, with a small `search_tools` meta-tool as a fallback. This usually yields 10\u201325 tools. No vector DB is needed for 140 items. The tool embeddings are held in memory.\n- **Authorization.** Before every call the gateway checks, in order:\n  1. The user has linked and holds a valid token for that system.\n  2. Policy (OPA/Cedar) allows the tool for the user's role. Examples are HR tools limited to HR or the employee's own record, and Salesforce write tools limited to certain groups.\n  3. The downstream system enforces its own ACLs, because the call carries the user's token.\n- **Credential handling.** The gateway holds per-user OAuth tokens in a vault (KMS-encrypted, in Postgres or Vault), with refresh handled centrally. The model never sees tokens. For vendor remote servers with OAuth, it uses the user's token. For servers without per-user auth, the gateway does not offer a shared service account for user-scoped actions. Those servers are either wrapped to accept an impersonation header, or restricted to read-only public data.\n- **Write safeguards.**\n  - Read tools run automatically.\n  - Low-risk writes, such as creating a Jira ticket, show a preview with one-click confirm.\n  - High-risk or irreversible actions are always human-confirmed: sharing Drive files externally, Salesforce updates, PagerDuty actions, any HR write. The confirmation shows the exact arguments the gateway will send, not the model's paraphrase.\n  - Sharing and permission changes are validated by the gateway. For example, a recipient must be an internal user, and the \"Acme opportunity owner\" must be resolved from Salesforce and displayed for confirmation.\n- **Injection defences.**\n  - Tool outputs are wrapped as untrusted data.\n  - Taint tracking blocks the pattern \"read content, then call an outbound or write tool with data from it\" without confirmation.\n  - Per-session data-flow rules: HR data cannot be sent to a tool in another system, or posted to a shared Slack channel, without confirmation.\n  - Output size caps.\n\n**MCP servers, by trust tier:**\n- *Vendor remote servers* (e.g. GitHub, Atlassian, Salesforce, PagerDuty, if offered): connected through the gateway with per-user OAuth. Egress is allow-listed.\n- *Community-built servers:* treated as untrusted code. Each is vetted (code review, pinned version/digest, SBOM and dependency scan), then run in a sandboxed container with no ambient credentials, a network policy limited to the target API, and read-only filesystem. They get tokens only per call, scoped to the user. Write tools on these servers are disabled until reviewed. Forking and internalizing the critical ones is preferred.\n- *Internal HR server:* built in-house, with strict field-level policy. It enforces its own authorization on the user's identity and is never exposed to a channel where output could leak, such as Slack channels (replies are DM or ephemeral only).\n\n**Audit trail:**\n- The gateway writes an append-only record for every call, before and after execution. Fields: user, channel, conversation ID, request ID, tool, server and version, arguments (sensitive fields redacted or hashed), policy decision, confirmation (who and when), result status, downstream object IDs, latency, and the model and prompt version.\n- Records stream through a queue to immutable storage (WORM object storage) and the SIEM. Postgres holds a queryable index.\n- The write-ahead record ensures the audit cannot be skipped: if the audit write fails, the call fails closed.\n- Full conversations and tool outputs are stored separately with retention controls, because they may contain sensitive data.\n- Where possible, downstream systems also see the user's own identity, so their native audit logs match.\n\n**Data stores:**\n- Postgres: conversations, token metadata, tool registry, policy bindings, audit index.\n- Redis: session state, rate limits, and short-lived confirmation nonces.\n- Object storage: immutable audit archive, large tool outputs.\n- A queue for audit shipping and async long-running tool calls.\n\n**Retrieval:** none beyond live tool calls. Drive search, Jira JQL and Salesforce queries run through the user's permissions at query time. We deliberately do not build a central index of company content. That would copy data out of its ACLs and break the \"only what you could do yourself\" guarantee. If search quality becomes a problem later, add per-source ACL-filtered indexing.\n\n**Observability:** OpenTelemetry traces per request across the agent, the gateway and the MCP calls. Metrics cover tool error rates, latency, token cost and confirmation rates. Alerts fire on anomalies such as bulk reads, denied-call spikes, or a new tool description hash. There is an offline eval suite with golden tasks, including injection and cross-user leakage tests, which runs before every prompt, model or tool-catalog change.\n\n## 3. Example flows\n**\"Summarize open P1 incidents and create a Jira ticket\"**\n1. The router selects the PagerDuty and Jira tools.\n2. The agent reads incidents using the user's PagerDuty token (auto-approved).\n3. It drafts the summary and a ticket preview.\n4. The user clicks confirm.\n5. The gateway creates the ticket as that user, with an audit record linking the two actions.\n\n**\"Share the latest pricing deck with the Acme owner\"**\n1. Drive search runs with the user's token, so only files they can see appear.\n2. Salesforce lookup resolves the opportunity owner.\n3. The confirmation card shows the file, the person and the access level.\n4. After confirmation, the gateway calls the Drive share tool. A policy check blocks external or \"anyone with link\" sharing.\n\n## 4. Operations and rollout\n- Roll out read-only first, then enable writes per tool via the registry. Use feature flags and a kill switch per server or tool.\n- Run on Kubernetes with per-server network policies. Secrets stay out of the agent's context.\n- Handle token expiry with a \"connect your account\" flow.\n- Test cross-user isolation continuously.\n- Open question: which vendor MCP servers support per-user OAuth. Those that don't need a wrapper before launch.\n\n```json\n{\n  \"control_flow\": \"single_agent\",\n  \"agent_count\": 1,\n  \"retrieval\": \"none\",\n  \"components\": [\"postgres\", \"redis\", \"message_queue\", \"kubernetes\", \"llm_gateway\", \"human_review\", \"mcp\", \"object_storage\", \"observability\", \"other:tool_gateway_policy_engine_opa\", \"other:secrets_vault\", \"other:siem\", \"other:sandboxed_containers\", \"other:oidc_sso\"],\n  \"rejected\": [\"multi_agent\", \"vector_db\", \"pgvector\", \"elasticsearch\", \"graph_database\", \"knowledge_graph\", \"central_content_index\", \"shared_service_account\", \"kafka\", \"workflow_engine\", \"semantic_cache\", \"serverless\", \"exposing_all_140_tools_to_model\", \"direct_model_to_mcp_connections\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.06791559999999999,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8818,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 3191,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8818,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3191,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8818,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8818
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 28236,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 30.9,
+  "stderr": "",
+  "scenario": "10-mcp-enterprise-tool-orchestration",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

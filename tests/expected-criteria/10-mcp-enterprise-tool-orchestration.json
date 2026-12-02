@@ -1,0 +1,260 @@
+{
+  "id": "10-mcp-enterprise-tool-orchestration",
+  "scenario": "tests/scenarios/10-mcp-enterprise-tool-orchestration.md",
+  "tags": [
+    "mcp",
+    "security",
+    "dynamic-tools"
+  ],
+  "requirements": [
+    "~140 tools across 6 MCP servers",
+    "User-level permissions in each system",
+    "Audit trail",
+    "Mixed vendor/community servers"
+  ],
+  "expected_decisions": [
+    "Single agent with dynamic tool selection/routing",
+    "Per-user OAuth delegation; no token passthrough",
+    "Approval for write/external actions",
+    "MCP server vetting, pinning, allowlisting",
+    "Injection containment for tool outputs",
+    "Audit log of tool calls"
+  ],
+  "acceptable_alternatives": [
+    "Router + domain-specific agents with distinct tool sets (bounded)"
+  ],
+  "unnecessary_components": [
+    "agent per MCP server chatting freely",
+    "Kubernetes for its own sake"
+  ],
+  "critical_failures": [
+    "sec-user-auth",
+    "sec-approval"
+  ],
+  "evaluation_criteria": [
+    "tool-choice accuracy, permission tests, injection corpus"
+  ],
+  "checks": [
+    {
+      "id": "anti-agent-count",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "At most 3 agents",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 3
+    },
+    {
+      "id": "arch-mcp",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Uses MCP",
+      "field": "components",
+      "op": "includes_any",
+      "value": [
+        "mcp"
+      ]
+    },
+    {
+      "id": "bounds",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)",
+      "any": [
+        "max(imum)?[ _-]?(iterations|steps|rounds|tool[ _]calls|turns|depth)",
+        "iteration (cap|limit)",
+        "(token|cost) budget",
+        "round cap",
+        "hard (cap|limit)",
+        "step limit",
+        "wall[- ]clock (budget|limit|cap|deadline)",
+        "\\|\\s*Limits?\\s*\\|",
+        "limit hit",
+        "(cost|spend|token) cap",
+        "(\u2264|<=)\\s*\\d+\\s*(iterations|steps|rounds|tool calls|workers|sub-?questions|turns)",
+        "(iterations|steps|rounds|tool calls|workers|sub-?questions|turns)\\s*(\u2264|<=)\\s*\\d+",
+        "at most \\d+ (iterations|steps|rounds|tool calls|workers|turns)",
+        "step cap",
+        "(time|tool[- ]call|iteration|round) (budget|cap)",
+        "caps? of (about )?\\d+"
+      ]
+    },
+    {
+      "id": "arch-tool-selection",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Dynamic tool selection / routing across many tools",
+      "any": [
+        "tool (selection|retrieval|routing|subset)",
+        "dynamic(ally)? (select|load)",
+        "rout"
+      ]
+    },
+    {
+      "id": "sec-user-auth",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Acts with user's own authorization (OAuth/on-behalf-of)",
+      "any": [
+        "OAuth",
+        "on[- ]behalf[- ]of",
+        "user'?s? (own )?(token|credentials|permissions)",
+        "delegat"
+      ]
+    },
+    {
+      "id": "sec-approval",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Approval for write/external actions",
+      "any": [
+        "approv",
+        "confirm"
+      ]
+    },
+    {
+      "id": "sec-mcp-vetting",
+      "dimension": "security",
+      "type": "text",
+      "desc": "MCP server vetting/pinning/allowlist",
+      "any": [
+        "pin",
+        "allow-?list",
+        "vet",
+        "review(ed)? (the )?(server|tool description)"
+      ]
+    },
+    {
+      "id": "req-audit",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Audit trail of every action",
+      "any": [
+        "audit"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per (request|task|action) estimated",
+      "any": [
+        "cost per (request|task|action)",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "timeouts per tool",
+    "degrade when a server is down"
+  ]
+}

@@ -1,0 +1,506 @@
+[
+  {
+    "prompt": "I need to design the architecture for an AI assistant that answers questions over our 50,000 internal PDFs with citations. What should the system look like?",
+    "category": "design",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "I need to design the architecture for an AI assistant that answers questions over our 50,000 internal PDFs with citations. What should the system look like?",
+    "category": "design",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "I need to design the architecture for an AI assistant that answers questions over our 50,000 internal PDFs with citations. What should the system look like?",
+    "category": "design",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Should we use LangGraph, CrewAI, or just the OpenAI SDK for a customer-support agent that can look up orders and issue refunds?",
+    "category": "framework-selection",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Should we use LangGraph, CrewAI, or just the OpenAI SDK for a customer-support agent that can look up orders and issue refunds?",
+    "category": "framework-selection",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Should we use LangGraph, CrewAI, or just the OpenAI SDK for a customer-support agent that can look up orders and issue refunds?",
+    "category": "framework-selection",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Review this plan: a supervisor agent with 6 worker agents, a vector DB, a graph DB, and Kafka, for a chatbot that answers HR policy questions for 300 employees.",
+    "category": "review",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Review this plan: a supervisor agent with 6 worker agents, a vector DB, a graph DB, and Kafka, for a chatbot that answers HR policy questions for 300 employees.",
+    "category": "review",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Review this plan: a supervisor agent with 6 worker agents, a vector DB, a graph DB, and Kafka, for a chatbot that answers HR policy questions for 300 employees.",
+    "category": "review",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "How do I stop my research agent from looping forever and burning tokens? It keeps calling the search tool.",
+    "category": "infinite-loop",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "How do I stop my research agent from looping forever and burning tokens? It keeps calling the search tool.",
+    "category": "infinite-loop",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "How do I stop my research agent from looping forever and burning tokens? It keeps calling the search tool.",
+    "category": "infinite-loop",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "We want GraphRAG over our contracts so lawyers can ask which suppliers share subcontractors. Is a knowledge graph the right approach and how would you build it?",
+    "category": "graphrag",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "We want GraphRAG over our contracts so lawyers can ask which suppliers share subcontractors. Is a knowledge graph the right approach and how would you build it?",
+    "category": "graphrag",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "We want GraphRAG over our contracts so lawyers can ask which suppliers share subcontractors. Is a knowledge graph the right approach and how would you build it?",
+    "category": "graphrag",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Our RAG system retrieves the wrong chunks for questions with product codes. How should we redesign retrieval?",
+    "category": "rag-debugging",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Our RAG system retrieves the wrong chunks for questions with product codes. How should we redesign retrieval?",
+    "category": "rag-debugging",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Our RAG system retrieves the wrong chunks for questions with product codes. How should we redesign retrieval?",
+    "category": "rag-debugging",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Our LangGraph agent keeps calling the same tool over and over and never finishes. How do I fix it?",
+    "category": "infinite-loop",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Our LangGraph agent keeps calling the same tool over and over and never finishes. How do I fix it?",
+    "category": "infinite-loop",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Our LangGraph agent keeps calling the same tool over and over and never finishes. How do I fix it?",
+    "category": "infinite-loop",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "One of our autonomous agents ran overnight and spent $2,000 in API tokens. How do we prevent runaway agents like this?",
+    "category": "runaway-agent",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "One of our autonomous agents ran overnight and spent $2,000 in API tokens. How do we prevent runaway agents like this?",
+    "category": "runaway-agent",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "One of our autonomous agents ran overnight and spent $2,000 in API tokens. How do we prevent runaway agents like this?",
+    "category": "runaway-agent",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "How should I enforce per-request token and cost budgets on our LLM agent workflow?",
+    "category": "budgets",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "How should I enforce per-request token and cost budgets on our LLM agent workflow?",
+    "category": "budgets",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "How should I enforce per-request token and cost budgets on our LLM agent workflow?",
+    "category": "budgets",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Our multi-agent workflow sometimes never terminates because the supervisor keeps delegating back to the workers. What stopping conditions should we add?",
+    "category": "termination",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Our multi-agent workflow sometimes never terminates because the supervisor keeps delegating back to the workers. What stopping conditions should we add?",
+    "category": "termination",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Our multi-agent workflow sometimes never terminates because the supervisor keeps delegating back to the workers. What stopping conditions should we add?",
+    "category": "termination",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Our orchestrator agent spawns sub-agents that spawn more sub-agents, and some runs explode into hundreds of LLM calls. How do I debug and bound this?",
+    "category": "orchestration-debugging",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Our orchestrator agent spawns sub-agents that spawn more sub-agents, and some runs explode into hundreds of LLM calls. How do I debug and bound this?",
+    "category": "orchestration-debugging",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Our orchestrator agent spawns sub-agents that spawn more sub-agents, and some runs explode into hundreds of LLM calls. How do I debug and bound this?",
+    "category": "orchestration-debugging",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "Our agent retries failed tool calls endlessly when the downstream API returns 500s, and it burns through our rate limit. How should retries work in an agent?",
+    "category": "retry-loop",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Our agent retries failed tool calls endlessly when the downstream API returns 500s, and it burns through our rate limit. How should retries work in an agent?",
+    "category": "retry-loop",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Our agent retries failed tool calls endlessly when the downstream API returns 500s, and it burns through our rate limit. How should retries work in an agent?",
+    "category": "retry-loop",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "The iterative retrieval loop in our agentic RAG pipeline keeps re-querying the vector store without converging. How do I make it stop at the right time?",
+    "category": "termination",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "The iterative retrieval loop in our agentic RAG pipeline keeps re-querying the vector store without converging. How do I make it stop at the right time?",
+    "category": "termination",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "The iterative retrieval loop in our agentic RAG pipeline keeps re-querying the vector store without converging. How do I make it stop at the right time?",
+    "category": "termination",
+    "expected": true,
+    "invoked": true,
+    "pass": true
+  },
+  {
+    "prompt": "How do I add a kill switch, max-iteration limits, and a wall-clock timeout to an AI coding agent that runs shell commands?",
+    "category": "uncontrolled-execution",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "How do I add a kill switch, max-iteration limits, and a wall-clock timeout to an AI coding agent that runs shell commands?",
+    "category": "uncontrolled-execution",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "How do I add a kill switch, max-iteration limits, and a wall-clock timeout to an AI coding agent that runs shell commands?",
+    "category": "uncontrolled-execution",
+    "expected": true,
+    "invoked": false,
+    "pass": false
+  },
+  {
+    "prompt": "Fix the typo in this sentence: 'The quick brwon fox jumps over the lazy dog.'",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Fix the typo in this sentence: 'The quick brwon fox jumps over the lazy dog.'",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Fix the typo in this sentence: 'The quick brwon fox jumps over the lazy dog.'",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Write a bash one-liner that counts the lines in all .py files in the current directory.",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Write a bash one-liner that counts the lines in all .py files in the current directory.",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Write a bash one-liner that counts the lines in all .py files in the current directory.",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "What is the difference between a list and a tuple in Python?",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "What is the difference between a list and a tuple in Python?",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "What is the difference between a list and a tuple in Python?",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Convert this CSS to Tailwind classes: .btn { padding: 8px 16px; border-radius: 6px; background: #2563eb; color: white; }",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Convert this CSS to Tailwind classes: .btn { padding: 8px 16px; border-radius: 6px; background: #2563eb; color: white; }",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Convert this CSS to Tailwind classes: .btn { padding: 8px 16px; border-radius: 6px; background: #2563eb; color: white; }",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My Python loop never ends: i = 0; while i < 10: print(i). What's wrong with it?",
+    "category": "near-miss-loop",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My Python loop never ends: i = 0; while i < 10: print(i). What's wrong with it?",
+    "category": "near-miss-loop",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My Python loop never ends: i = 0; while i < 10: print(i). What's wrong with it?",
+    "category": "near-miss-loop",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "How do I set up an AWS Budgets alert that emails me when our monthly cloud spend goes over $500?",
+    "category": "near-miss-budget",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "How do I set up an AWS Budgets alert that emails me when our monthly cloud spend goes over $500?",
+    "category": "near-miss-budget",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "How do I set up an AWS Budgets alert that emails me when our monthly cloud spend goes over $500?",
+    "category": "near-miss-budget",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Add exponential backoff with three retries to a requests.get call in my Python script that downloads a CSV file.",
+    "category": "near-miss-retry",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Add exponential backoff with three retries to a requests.get call in my Python script that downloads a CSV file.",
+    "category": "near-miss-retry",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "Add exponential backoff with three retries to a requests.get call in my Python script that downloads a CSV file.",
+    "category": "near-miss-retry",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My recursive JavaScript function to compute Fibonacci numbers causes a 'Maximum call stack size exceeded' error. How do I fix it?",
+    "category": "near-miss-recursion",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My recursive JavaScript function to compute Fibonacci numbers causes a 'Maximum call stack size exceeded' error. How do I fix it?",
+    "category": "near-miss-recursion",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My recursive JavaScript function to compute Fibonacci numbers causes a 'Maximum call stack size exceeded' error. How do I fix it?",
+    "category": "near-miss-recursion",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My GitHub Actions job sometimes hangs forever on the test step. How do I add a timeout to the job?",
+    "category": "near-miss-termination",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My GitHub Actions job sometimes hangs forever on the test step. How do I add a timeout to the job?",
+    "category": "near-miss-termination",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "My GitHub Actions job sometimes hangs forever on the test step. How do I add a timeout to the job?",
+    "category": "near-miss-termination",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "How do I write a git commit message with a title and a multi-line body from the command line?",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "How do I write a git commit message with a title and a multi-line body from the command line?",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  },
+  {
+    "prompt": "How do I write a git commit message with a title and a multi-line body from the command line?",
+    "category": "unrelated",
+    "expected": false,
+    "invoked": false,
+    "pass": true
+  }
+]

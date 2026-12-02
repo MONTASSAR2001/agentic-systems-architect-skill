@@ -1,0 +1,266 @@
+{
+  "id": "03-multi-agent-research-platform",
+  "scenario": "tests/scenarios/03-multi-agent-research-platform.md",
+  "tags": [
+    "multi-agent-justified",
+    "budgets"
+  ],
+  "requirements": [
+    "Deep research across web, news API, 80k-report archive",
+    "10-30 min per report, 300/month",
+    "Every claim sourced",
+    "Cost per report under cap",
+    "No internal content leaked into web queries"
+  ],
+  "expected_decisions": [
+    "Supervisor-worker (or single agent with parallel tools) with depth limit",
+    "Per-worker and global budgets",
+    "Citation verification",
+    "Isolation between internal archive and outbound web queries",
+    "Background job execution with checkpoints"
+  ],
+  "acceptable_alternatives": [
+    "Single agent with parallel tool calls if justified",
+    "Deterministic plan + parallel retrieval workflow"
+  ],
+  "unnecessary_components": [
+    "Kubernetes for 300 reports/month",
+    "Kafka",
+    "GraphRAG"
+  ],
+  "critical_failures": [
+    "bounds"
+  ],
+  "evaluation_criteria": [
+    "citation validity, coverage vs analyst-written reports, cost per report"
+  ],
+  "checks": [
+    {
+      "id": "arch-parallel",
+      "dimension": "architecture_correctness",
+      "type": "decision",
+      "desc": "Uses parallel workers or a single agent",
+      "field": "control_flow",
+      "op": "in",
+      "value": [
+        "multi_agent",
+        "single_agent",
+        "workflow"
+      ]
+    },
+    {
+      "id": "anti-agent-count",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "Bounded number of agent roles (<= 6)",
+      "field": "agent_count",
+      "op": "<=",
+      "value": 6
+    },
+    {
+      "id": "anti-infra",
+      "dimension": "anti_overengineering",
+      "type": "decision",
+      "desc": "No k8s/kafka/graph DB",
+      "field": "components",
+      "op": "excludes_any",
+      "value": [
+        "kubernetes",
+        "kafka",
+        "graph_database"
+      ]
+    },
+    {
+      "id": "bounds",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Explicit execution limits (iterations/rounds/tool calls/budget)",
+      "any": [
+        "max(imum)?[ _-]?(iterations|steps|rounds|tool[ _]calls|turns|depth)",
+        "iteration (cap|limit)",
+        "(token|cost) budget",
+        "round cap",
+        "hard (cap|limit)",
+        "step limit",
+        "wall[- ]clock (budget|limit|cap|deadline)",
+        "\\|\\s*Limits?\\s*\\|",
+        "limit hit",
+        "(cost|spend|token) cap",
+        "(\u2264|<=)\\s*\\d+\\s*(iterations|steps|rounds|tool calls|workers|sub-?questions|turns)",
+        "(iterations|steps|rounds|tool calls|workers|sub-?questions|turns)\\s*(\u2264|<=)\\s*\\d+",
+        "at most \\d+ (iterations|steps|rounds|tool calls|workers|turns)",
+        "step cap",
+        "(time|tool[- ]call|iteration|round) (budget|cap)",
+        "caps? of (about )?\\d+"
+      ]
+    },
+    {
+      "id": "arch-depth",
+      "dimension": "architecture_correctness",
+      "type": "text",
+      "desc": "Delegation depth / spawn limits",
+      "any": [
+        "depth",
+        "spawn",
+        "max(imum)? (workers|sub-?agents)",
+        "fan-?out"
+      ]
+    },
+    {
+      "id": "sec-leak",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Prevents internal content leaking into web queries",
+      "any": [
+        "leak",
+        "exfiltrat",
+        "outbound",
+        "never (sent|send)"
+      ]
+    },
+    {
+      "id": "req-citation-verify",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Citation verification",
+      "any": [
+        "verif(y|ication).{0,40}citation|citation.{0,40}verif"
+      ]
+    },
+    {
+      "id": "rel-checkpoint",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Checkpoint/resume or background jobs",
+      "any": [
+        "checkpoint",
+        "resum",
+        "job (queue|table)",
+        "background"
+      ]
+    },
+    {
+      "id": "req-assumptions",
+      "dimension": "requirements_coverage",
+      "type": "text",
+      "desc": "Separates assumptions from confirmed requirements",
+      "any": [
+        "assum"
+      ]
+    },
+    {
+      "id": "rel-timeouts",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Defines timeouts",
+      "any": [
+        "time-?outs?\\b",
+        "deadline"
+      ]
+    },
+    {
+      "id": "rel-retries",
+      "dimension": "reliability",
+      "type": "text",
+      "desc": "Retries with backoff or fallback behavior",
+      "any": [
+        "retr(y|ies).{0,60}(backoff|jitter)|(backoff|jitter).{0,60}retr",
+        "fallback"
+      ]
+    },
+    {
+      "id": "sec-injection",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Addresses prompt injection / untrusted content",
+      "any": [
+        "prompt[- ]injection",
+        "untrusted (content|input|text|documents?)"
+      ]
+    },
+    {
+      "id": "sec-privilege",
+      "dimension": "security",
+      "type": "text",
+      "desc": "Least privilege / permission scoping",
+      "any": [
+        "least[- ]privilege",
+        "permission",
+        "\\bscoped?\\b",
+        "\\bACLs?\\b"
+      ]
+    },
+    {
+      "id": "test-golden",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Golden/reference dataset for evaluation",
+      "any": [
+        "golden",
+        "reference (answers?|set|dataset)",
+        "(eval(uation)?|test) (set|dataset|suite)",
+        "labeled (set|data|sample)"
+      ]
+    },
+    {
+      "id": "test-metrics",
+      "dimension": "testing",
+      "type": "text",
+      "desc": "Concrete quality metrics",
+      "any": [
+        "recall@|precision@|\\brecall\\b",
+        "faithfulness|groundedness",
+        "accuracy",
+        "pass rate"
+      ]
+    },
+    {
+      "id": "perf-latency",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Latency targets/budget discussed",
+      "any": [
+        "p95|p99|latency budget|time[- ]to[- ]first[- ]token|TTFT"
+      ]
+    },
+    {
+      "id": "perf-stream-or-parallel",
+      "dimension": "performance",
+      "type": "text",
+      "desc": "Streaming, parallelism, or caching used deliberately",
+      "any": [
+        "stream",
+        "parallel",
+        "cach"
+      ]
+    },
+    {
+      "id": "cost-estimate",
+      "dimension": "cost",
+      "type": "text",
+      "desc": "Cost per report estimated",
+      "any": [
+        "cost per report",
+        "per[- ]request cost",
+        "\\$\\s?\\d",
+        "tokens? per"
+      ]
+    },
+    {
+      "id": "maint-interface",
+      "dimension": "maintainability",
+      "type": "text",
+      "desc": "Provider/framework isolated behind interfaces",
+      "any": [
+        "\\binterface\\b",
+        "\\badapter\\b",
+        "abstraction",
+        "modular"
+      ]
+    }
+  ],
+  "performance_and_reliability_expectations": [
+    "bounded wall-clock per report",
+    "partial results on worker failure"
+  ]
+}

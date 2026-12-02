@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Evidence-Grounded Financial Research Assistant\n\n## Design principles\n1. **Numbers come from structured data, not from the LLM.** XBRL facts and the market data API are queried deterministically. The model never computes or recalls figures. Code does the arithmetic (margins, deltas).\n2. **Every claim carries a citation ID.** A post-generation verifier rejects anything uncited or unsupported.\n3. **Abstention is a first-class output.** Missing data produces an explicit \"not available in the sources\" statement.\n4. **Bounded autonomy.** The queries have a predictable shape, so a fixed workflow with LLM steps is safer and more auditable than a free-roaming agent.\n\n## Control flow: workflow (one LLM planner/extractor and one LLM writer, with deterministic steps between them)\n\n```\nAnalyst \u2192 API/auth \u2192 Guardrail (scope + no-recommendation filter)\n \u2192 Query understanding (LLM, structured output): entity, metrics, period range, doc types\n \u2192 Entity/period resolution (deterministic: ticker\u2192CIK, fiscal calendar mapping)\n \u2192 Parallel retrieval:\n     A. Structured: XBRL facts store (SQL) + market data API client\n     B. Text: hybrid retrieval over filings/transcripts\n \u2192 Deterministic computation (margin, QoQ/YoY, segment tables) with provenance\n \u2192 Evidence pack (numbered items: source, accession no., section, passage offsets, retrieval timestamp)\n \u2192 Answer generation (LLM, only sees evidence pack; must cite IDs)\n \u2192 Verifier (deterministic checks + LLM entailment check)\n \u2192 Pass \u2192 respond | Fail \u2192 one regeneration \u2192 still fail \u2192 partial answer with abstentions / human_review flag\n \u2192 Audit log (immutable)\n```\n\n## Data layer\n- **Postgres** as the single store:\n  - `xbrl_facts` table (concept, period, dimension/segment, unit, value, accession, context ID). It is the source of truth for numbers. Restatements are handled by keeping versions keyed by filing date, with \"as originally reported\" and \"latest restated\" both available. The answer states which one it used.\n  - Document and chunk metadata (company, form type, period, filing date, speaker, section).\n  - **pgvector** for embeddings and Postgres **full_text_search** for exact terms (e.g., \"pricing\", \"price increase\", tickers, product names). Hybrid retrieval with reciprocal rank fusion, then a **reranker**.\n- **Object storage** (S3, with versioning and object lock): raw filings (HTML/XBRL), transcripts, and the immutable audit records.\n- **Ingestion pipeline**: an EDGAR poller for new filings (including 8-Ks), a transcript vendor feed, and a **job_queue** for parse \u2192 section-aware chunking \u2192 embed \u2192 index. Chunks keep character offsets so a citation can point to an exact passage with a deep link. Tables in filings are parsed from the XBRL and HTML tables rather than OCR'd. Parsing failures go to a review queue.\n- Market data API is called live through a thin client. Responses are logged with the request and timestamp, because licensed data can't be re-fetched later for audit.\n\n## Retrieval details\n- For the \"management said about pricing on the last two calls\" part, the planner resolves \"last two calls\" by metadata (a deterministic lookup of the latest two transcripts for that company), and retrieval is then filtered to those documents. Both the prepared remarks and the Q&A are searched.\n- The numeric part never goes through vector search.\n- If the structured store lacks a quarter (e.g., a segment was re-cast), the system reports the gap per quarter.\n\n## Compliance controls\n- **No estimation**: the writer prompt and the verifier both forbid unsupported numbers. The verifier checks that every numeric token in the answer matches an evidence-pack value (after formatting normalization), and that every quote is a verbatim substring of the cited passage.\n- **No recommendations**: an input classifier and an output classifier block buy/sell/hold, price targets, and \"attractive/undervalued\" language. The system returns a fixed refusal with a pointer to the factual alternatives. Management's statements are summarized and attributed, not endorsed.\n- **Audit retention (7 years)**: each query writes an immutable record containing the user, timestamp, the query, model and prompt versions, the retrieved chunk IDs and hashes, the structured query results, the market data payloads, the final answer, the verifier result, and the citations. It goes to object storage with object lock (WORM, 7-year retention) and is indexed in Postgres for search. Source document versions referenced are retained for the same period.\n- Access control: SSO, per-analyst identity, and licensing entitlements enforced on the market data and transcript content.\n- Data handling: use a model provider under zero-data-retention terms and a contractual no-training clause.\n\n## Platform\n- A small set of services on a managed container platform (API, ingestion worker, query worker). I'm choosing not to use microservices or Kubernetes at this scale: 40 users and a 60-second latency budget don't need them.\n- An **llm_gateway** gives model routing, versioning, rate limits, and request/response logging.\n- **observability**: traces per stage, retrieval and verifier-failure metrics, and an offline evaluation set (gold questions with known filings) that runs on every prompt or model change. Citation precision and abstention accuracy are tracked as release gates.\n- **human_review**: a thumbs-down or verifier-failure feedback path to a compliance/data team queue, plus periodic sampled review of answers.\n\n## Latency and cost\nTypical flow: planner ~3s, retrieval ~2\u20135s, generation ~10\u201315s, verification ~5s. That is well within 60s. A semantic cache is not used, because stale or near-match answers conflict with traceability. Exact-match caching of XBRL query results is unnecessary because Postgres is fast.\n\n## Failure modes addressed\n- Ambiguous company or fiscal period: ask a clarifying question rather than guess.\n- Restatements and non-GAAP measures: label the basis and source (GAAP from XBRL, non-GAAP only when quoted from the 8-K or call).\n- Transcript errors or paraphrase drift: quotes are verbatim and linked to the passage.\n- Prompt injection from document text: retrieved text is treated as data, the writer has no tools, and the verifier is independent.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"object_storage\", \"job_queue\", \"llm_gateway\", \"observability\", \"human_review\", \"other:xbrl_facts_sql_store\", \"other:citation_verifier\", \"other:worm_audit_log\", \"other:edgar_ingestion_pipeline\", \"other:recommendation_guardrail_classifier\"],\n  \"rejected\": [\"multi_agent\", \"single_agent\", \"agentic_rag\", \"graphrag\", \"knowledge_graph\", \"graph_database\", \"elasticsearch\", \"dedicated_vector_db\", \"semantic_cache\", \"kubernetes\", \"microservices\", \"kafka\", \"workflow_engine\", \"ocr\", \"vision_model\", \"long_context\", \"LLM-computed numbers\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.060683600000000004,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8845,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2457,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8845,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2457,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8845,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8845
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 24231,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 27.8,
+  "stderr": "",
+  "scenario": "07-financial-research-strict-evidence",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

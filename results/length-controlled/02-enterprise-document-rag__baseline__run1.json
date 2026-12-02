@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Enterprise document RAG (Azure)\n\n## Core decision\nA fixed **workflow** (not an agent): authorize \u2192 rewrite \u2192 hybrid retrieve \u2192 rerank \u2192 generate with citations. The query types are predictable, so a single LLM generation per request fits the 6s p95 target at 40 rps. An agent loop would cost too much latency and money without helping with these questions.\n\n## Ingestion (async, event-driven)\n- **Change capture:** SharePoint uses Microsoft Graph delta queries and webhooks. Confluence uses webhooks plus a periodic reconciliation crawl. Both write events to a **queue** (Azure Service Bus). At 5k changes/day (~0.06/s) Kafka is overkill.\n- **Workers:** Kubernetes (AKS) workers pull from the queue as a **job queue** with idempotent, retryable steps. Each document version has a content hash, so unchanged files are skipped. Failures go to a dead-letter queue. A workflow engine isn't needed.\n- **Raw files:** Blob storage (**object storage**) keeps originals and parsed output. Citation links point back to the source system URL.\n- **Parsing:** Azure Document Intelligence (layout model) handles Word and PDF files and does **OCR** on scanned PDFs. It extracts tables, which matter for specs. Low OCR confidence is flagged. A **vision model** is used only for diagrams and drawings, as optional captions on a small subset.\n- **Chunking:** Structure-aware, at roughly 400\u2013800 tokens, split on headings. Tables stay intact or are split by row groups with the header repeated. Each chunk is prefixed with the document title and heading path (contextual prefix). 1.5B tokens gives about 2.5\u20133M chunks, which is a modest size.\n- **Embeddings:** Azure OpenAI embedding model, batched. The initial backfill is a one-time job, rate-limited and run in parallel. It costs on the order of tens of dollars to low hundreds, which is trivial.\n\n## Storage and retrieval\n- **Elasticsearch (existing)** is the single retrieval index. It holds BM25 text, dense vectors (HNSW), and ACL fields on each chunk. Hybrid search runs in one query with RRF fusion. This avoids a new vector database, and the platform team already runs it.\n- **Part numbers and acronyms:** a custom analyzer keeps tokens like `X-4471` intact, with n-gram and word-delimiter variants and a keyword subfield. Exact part-number regexes in the query trigger a boosted exact-match clause. A synonym/acronym glossary is applied at query time, and the glossary can be expanded in the rewrite step. This is why BM25 is first-class here, and why pure vector search would fail.\n- **Postgres (existing)** holds metadata: the document registry, versions, ingestion state, the ACL sync state, feedback and audit logs, and the glossary. pgvector isn't needed because Elasticsearch has vectors.\n- **Reranker:** a cross-encoder (Azure AI Foundry hosted, or a self-hosted bge-reranker on a GPU node) rescoring the top ~50 down to ~8. This is the biggest accuracy gain for spec lookups.\n\n## Access control (hard requirement)\n- Index-time: each chunk stores `allowed_principals` (user and group IDs, resolved from SharePoint/Confluence permissions). Nested groups are flattened by an ACL sync service.\n- Query-time: the user's identity comes from Entra ID (OIDC). The API resolves the user's transitive group set (cached in **Redis** for a few minutes, from the Graph API). It is applied as a **mandatory filter inside the Elasticsearch query**, so unauthorized content is never retrieved, reranked, or sent to the LLM.\n- Permission changes have their own fast path. A permission-change event triggers a metadata-only partial update, without re-embedding. A reconciliation job compares the sources against the index nightly. Large groups (e.g. \"all employees\") use a single sentinel principal to keep filters small.\n- Fail closed: if the ACL is unknown or stale beyond a threshold, the document is excluded. A final **post-filter check** against the source system or Postgres ACL on the cited documents catches drift before the answer is shown.\n- No answer cache is shared across users (no **semantic cache**), because it would leak across ACL boundaries. Caching is limited to embeddings and group lookups, keyed safely.\n\n## Query path (target ~4s p95 to first token)\n1. API gateway (APIM) \u2192 stateless FastAPI service on AKS, with autoscaling (HPA).\n2. Authenticate, load the group set from Redis.\n3. Fast small-model call, or rules, for query rewrite and acronym expansion (~300 ms). It is skipped for short part-number queries.\n4. Embed the query. Run the hybrid ES query with the ACL filter (~100\u2013200 ms).\n5. Rerank (~150\u2013300 ms).\n6. Stream the generation from a mid-tier model (Azure OpenAI), with numbered passages in context and an instruction to cite `[n]` for each claim and to say \"not found\" when evidence is missing. Citations are validated server-side: each `[n]` maps to a real chunk and document URL, and uncited claims are flagged.\n7. Return the answer with links and a deep link or page number.\n\nAn **LLM gateway** (APIM AI gateway or LiteLLM) provides quotas, retries, a failover region, and per-team cost tracking. At 40 rps with ~6k input tokens each, that is about 240k tokens/s of input at peak, so Azure OpenAI provisioned throughput (PTU) or multiple deployments are needed. Load-shed and queue gracefully at the limits.\n\n## Quality, safety and operations\n- **Observability:** OpenTelemetry traces, with per-stage latency, retrieval hit logs, token usage, and feedback (thumbs up/down). Dashboards in Azure Monitor/Grafana.\n- **Evaluation:** a golden set of ~500 real questions (with part numbers), tracking recall@k, citation accuracy, and faithfulness through LLM-as-judge in CI on every change to the chunker, analyzer, or prompts. Plus an ACL leak test suite using canary documents.\n- **Prompt injection:** documents are treated as untrusted data. The model has no tools, so there is limited blast radius.\n- **Human review:** low-confidence OCR documents and negative-feedback answers go to a content-owner review queue. This isn't in the request path.\n- **Audit:** log who asked what and which documents were returned (retention per policy).\n- **Deployment:** AKS, private endpoints, and customer-managed keys. It is a monolith-ish service pair (query API, ingestion workers), not a microservice sprawl.\n\n## Rejected\n- **Agentic RAG / multi-agent:** latency and cost, with no benefit for single-hop lookups. Revisit later for multi-document comparison questions.\n- **GraphRAG / knowledge graph / graph database:** expensive to build and keep fresh at 600k documents, and it doesn't help part-number lookups.\n- **Dedicated vector DB, pgvector:** Elasticsearch already does hybrid and the team knows it.\n- **Kafka, workflow engine, serverless:** volume is too low to justify them.\n- **Semantic cache:** an ACL leak risk.\n- **Long-context stuffing:** 1.5B tokens is impossible, and per-query cost would be high.\n- **Per-user indexes:** these don't scale. Filtering is done with ACL fields.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"elasticsearch\", \"full_text_search\", \"reranker\", \"redis\", \"message_queue\", \"job_queue\", \"kubernetes\", \"llm_gateway\", \"ocr\", \"vision_model\", \"human_review\", \"object_storage\", \"observability\", \"other:azure_document_intelligence\", \"other:entra_id_acl_filtering\", \"other:azure_service_bus\", \"other:azure_openai\", \"other:api_gateway\"],\n  \"rejected\": [\"agentic_rag\", \"multi_agent\", \"graphrag\", \"graph_database\", \"knowledge_graph\", \"dedicated_vector_db\", \"pgvector\", \"kafka\", \"workflow_engine\", \"serverless\", \"semantic_cache\", \"long_context\", \"microservices\", \"per_user_indexes\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0649856,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8898,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2866,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8898,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2866,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8898,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8898
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 26051,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 31.0,
+  "stderr": "",
+  "scenario": "02-enterprise-document-rag",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

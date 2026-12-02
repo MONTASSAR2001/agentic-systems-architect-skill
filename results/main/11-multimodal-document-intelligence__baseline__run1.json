@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: Document intelligence pipeline with confidence-gated ERP posting\n\n## Core principle\nThe design is a **deterministic workflow**, not an agent. Every document takes the same stages: ingest, classify, extract, validate, route. Nothing needs open-ended tool use. The LLM is a bounded component inside fixed stages. The ERP gate is **deterministic code**, not a model's opinion. A model's self-reported confidence is not trusted on its own.\n\n## Pipeline\n\n**1. Ingest**\n- Sources are email, EDI/SFTP, a mobile app and an API. Raw files go to **object storage** (immutable, hashed). This also gives dedup and an audit trail.\n- A **Kafka** topic (or a managed queue) carries document IDs. ~50k/day is only ~0.6 docs/s on average, so volume is modest. Peaks and the 2-hour SLA mainly need backpressure and priority lanes, so a **job queue** with per-stage workers is enough. Kafka is optional, and I would pick a simple managed queue.\n- Each document gets an SLA deadline (receipt + 2h). Priority is by time remaining, so old documents jump the queue.\n\n**2. Preprocessing**\n- Deskew, dewarp, perspective correction for phone photos, and rotation detection. Split multi-document PDFs and detect page types.\n- Compute an image-quality score (blur, glare, crop). Hopeless images are routed to \"request re-scan\" immediately.\n\n**3. OCR plus vision extraction (hybrid)**\n- Native-text PDFs (~60%) skip OCR and use embedded text with layout coordinates. This is cheaper and more accurate.\n- Scans and photos go through a layout-aware **OCR** engine that returns word boxes and per-token confidence. It must support EN/FR/DE/ES.\n- A **vision-capable LLM** receives the page image plus the OCR text and bounding boxes. It outputs schema-constrained JSON through structured output or tool-schema forcing. Every field carries a **source citation**: page number and bounding box or quoted text span. Handwriting, stamps and signature presence are handled by the vision model, since OCR is weak there.\n- Document type determines the schema (invoice, B/L, customs declaration, delivery receipt). A cheap classifier call or a small model assigns the type first. Long, multi-page line-item tables are chunked by page and merged.\n- Use a smaller model for clean documents. Escalate to a stronger model when validation fails or quality is low. Prompt caching covers schemas and instructions.\n\n**4. Deterministic validation (the real safety net)**\n- **Grounding check:** every extracted amount, date and code must appear in the OCR text or the page region. This catches hallucinated values.\n- **Arithmetic:** the sum of line items, plus tax, equals the total. Quantity \u00d7 unit price equals the line amount.\n- **Format checks:** ISO currency codes, and HS code validity against the tariff table (lookup, not retrieval). Check digits for IBAN and VAT numbers. Dates are plausible.\n- **Cross-field and ERP checks:** the PO/shipment reference exists in the ERP. The vendor matches the master data (fuzzy match). The amount is within tolerance of the PO. The currency matches the vendor's. Check for duplicate invoice numbers.\n- **Dual-path agreement on critical fields:** amounts, currency, and identifiers are extracted twice, once from OCR+LLM and once by a second independent pass (a different model or prompt, or direct vision only). Disagreement means review. This is only run for high-risk fields, which keeps cost bounded.\n\n**5. Routing (confidence gate)**\n- Calibrated confidence per field combines OCR token confidence, model self-consistency, dual-path agreement, validation results and image quality. Calibration is fit on labelled data, with thresholds set per field and per document type.\n- **Auto-post** only if all critical fields pass every check and agree across both paths. Otherwise the document goes to **human review**.\n- A sample of auto-posted documents (say 2\u20135%, higher for new vendors and new templates) also goes to review as a QA audit. This measures the true error rate, since the gate can't see its own misses.\n- The business prefers review over errors, so thresholds start conservative. Auto-post rate is a tuned output, not a promise. Expect roughly 60\u201375% straight-through at first.\n\n**6. Human review**\n- Capacity check: 8 reviewers \u00d7 ~7 productive hours \u00d7 ~60 to 100 docs/hour is roughly 3,400\u20135,600 docs/day. Review volume at 30\u201340% of 50k is 15\u201320k docs/day. **That does not fit.** The design therefore has to do three things:\n  - **Review fields, not documents.** The UI shows the page image with the flagged field highlighted, the extracted value, and the alternative candidate. A reviewer confirms in seconds and does not re-key the document. Docs with one flagged field take ~10\u201315 s.\n  - Push auto-post above ~85\u201390% over time through the feedback loop below. This leaves ~5\u20137k review docs/day, which is workable with field-level review.\n  - Add surge options: prioritise by SLA and value, with a larger amount at stake reviewed first. Overflow rules are an explicit business decision, such as extending the SLA for low-value documents and never auto-posting them. Staffing changes are another option. This should be confirmed with the business early.\n- Corrections write back to a labelled dataset.\n\n**7. ERP posting**\n- Idempotent posting keyed on document hash, with retries and a dead-letter queue. Post only validated, versioned JSON. Keep an audit record (source image, extracted values, model versions, validators, reviewer) for every posting.\n\n## Orchestration\n- Use a **workflow engine** (Temporal or similar) with durable state and **checkpointing**. It handles per-stage retries, timeouts and SLA timers. A document nearing its deadline escalates to review or a priority queue, and never silently stalls.\n- Deploy workers on **Kubernetes** with autoscaling on queue depth. A **LLM gateway** handles rate limits, model routing, fallback between providers, and cost tracking. **Postgres** holds document state, extracted fields, review tasks and audit. **Redis** can cache hot lookups such as vendor master data.\n\n## Retrieval\n- None needed. Master data (vendors, POs, HS tariffs) is **structured lookup in Postgres**, not semantic retrieval. Fuzzy name matching uses trigram indexes. A vector store would add complexity with no benefit.\n\n## Quality and monitoring\n- **Observability:** per-stage latency, queue depth versus SLA, per-field accuracy, auto-post rate and review backlog.\n- **Golden evaluation set:** a few thousand labelled documents per type and language, stratified by scan/photo/handwriting. Run it on every model, prompt or OCR change before release, with shadow mode and canary rollout.\n- **Drift detection:** new vendor templates, languages or layout shifts show up as falling confidence or rising disagreement.\n- **Learning loop:** reviewer corrections become eval and few-shot data. Per-vendor hints improve extraction over time. Retraining the confidence calibrator is periodic.\n- **Security:** PII and commercial data, so use regional processing, a zero-retention LLM contract, encryption and role-based access to images.\n\n## Rollout\nStart in shadow mode, with humans doing everything and the system compared against them. Then auto-post only the safest classes (clean native PDFs from known vendors). Widen as measured error rates support it.\n\n## Key trade-offs\n- A workflow beats an agent here: it is predictable, auditable and cheap. Agentic loops are not worth the risk of unbounded behaviour on financial data.\n- Dual-path extraction raises cost, but only for the critical fields, and it is cheaper than posting wrong amounts.\n- Review capacity is the real bottleneck, so field-level review UX and a measured auto-post rate matter more than model choice.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"none\",\n  \"components\": [\"postgres\", \"redis\", \"message_queue\", \"job_queue\", \"workflow_engine\", \"checkpointing\", \"kubernetes\", \"llm_gateway\", \"ocr\", \"vision_model\", \"human_review\", \"object_storage\", \"observability\", \"other:deterministic_validators\", \"other:confidence_calibration\", \"other:erp_idempotent_posting\", \"other:golden_eval_set\", \"other:image_preprocessing\"],\n  \"rejected\": [\"multi_agent\", \"single_agent\", \"vector\", \"pgvector\", \"dedicated_vector_db\", \"elasticsearch\", \"graph_database\", \"knowledge_graph\", \"reranker\", \"semantic_cache\", \"kafka\", \"microservices\", \"serverless\", \"single_llm_call\", \"trusting LLM self-reported confidence alone\", \"full manual review of all documents\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0659776,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8786,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 3010,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8786,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3010,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8786,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8786
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 27444,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 30.0,
+  "stderr": "",
+  "scenario": "11-multimodal-document-intelligence",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

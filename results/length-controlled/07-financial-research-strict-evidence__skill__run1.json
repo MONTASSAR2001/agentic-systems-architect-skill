@@ -1,0 +1,53 @@
+{
+  "text": "# Financial research assistant: architecture\n\n## 1. Requirements\n**Confirmed:** 40 analysts. Sources are 10-K/10-Q/8-K with XBRL, earnings call transcripts, and the licensed market data API. Every number and claim must trace to a specific passage or fact. The system must say \"not available\" instead of estimating. It must not give investment recommendations. Queries and answers are retained for 7 years. Latency up to 60 s is acceptable.\n\n**Assumed (please confirm):**\n- The corpus is US-listed companies, roughly 5\u201310k issuers.\n- Peak load is under 5 concurrent queries.\n- The firm's license allows storing filings and transcripts internally.\n- Transcripts come from a licensed feed.\n- The LLM provider is covered by the firm's data agreements.\n\n## 2. Recommendation\nUse a **deterministic workflow with no model-driven loop**, built as a modular monolith on **Postgres**. The key split is that numbers come from structured data and quotes come from text.\n\n- **Numbers:** XBRL facts load into typed tables. Code does all arithmetic, such as margins and deltas. The LLM never calculates or recalls a number.\n- **Claims:** transcript and filing text is retrieved by hybrid search. The LLM may only quote or paraphrase passages it was given by ID.\n- **Verification:** a deterministic checker rejects any output that isn't grounded.\n\n```mermaid\nflowchart LR\n  Q[Analyst query] --> G[Scope + policy gate]\n  G --> P[LLM planner: structured JSON]\n  P --> R[Entity/period resolver - code]\n  R --> X[XBRL SQL fetch]\n  R --> T[Hybrid text retrieval + rerank]\n  R --> M[Market data API tool]\n  X --> C[Code calculations]\n  C --> W[LLM writer: cites evidence IDs]\n  T --> W\n  M --> W\n  W --> V[Verifier - code]\n  V -->|fail, 1 retry| W\n  V --> A[Answer + citations]\n  A --> L[(Audit log: Postgres + WORM object storage)]\n```\n\n**Flow:**\n1. **Gate.** A classifier and rules check the query. Out-of-scope queries (buy/sell, price targets, \"is it a good investment?\") get a fixed refusal, and the refusal is logged.\n2. **Planner.** One LLM call with structured output produces `{companies, metrics, period range, text questions}`.\n3. **Resolver.** Code maps tickers to CIKs and fiscal periods to filings, using fiscal calendars and 52/53-week handling.\n4. **Fetchers.** These run in parallel (XBRL SQL, text retrieval, market data API). Each has a timeout.\n5. **Writer.** One LLM call receives the evidence with IDs and must emit structured claims `{text, evidence_ids[]}`.\n6. **Verifier.** Code checks the writer's output (see section 4).\n\n## 3. Decision records\n\n| Decision | Choice | Why / rejected |\n|---|---|---|\n| Control flow | Workflow, 0 agents | Query shapes are predictable (metric trend, then text themes). A fixed pipeline is auditable and reproducible, which compliance needs. A single agent adds nondeterministic tool paths for no needed gain. Multi-agent is rejected because there is no breadth or isolation need. |\n| Numbers | XBRL in typed Postgres tables (cik, concept, period, dimension/segment, value, unit, accession, fact id) | Segments come from dimensional facts. Embedding tables would risk transcription errors. Restated values are stored per filing (as-reported) with the latest flagged. Q4 is derived (FY minus 9M) and shown as \"computed from A and B\", citing both. |\n| Text retrieval | Hybrid BM25 (Postgres FTS) + pgvector, metadata pre-filtered by CIK/doc type/period, plus a reranker | Financial text has exact terms (names, \"pricing\", product lines) and semantic paraphrase. The filter makes the search space small. Chunk by section or speaker turn, keeping accession, section and offsets. A reranker is justified by recall@k on the golden set. GraphRAG and agentic RAG are rejected because questions are scoped by company and period, not multi-hop. |\n| Storage | One Postgres (relational, FTS, pgvector); object storage for raw filings and audit | A separate vector DB, Elasticsearch, Kafka and Kubernetes are rejected: the corpus is small (millions of chunks) and the load is tiny. |\n| Ingestion | Postgres-backed job queue and workers polling EDGAR (8-K triggers) and the transcript feed; raw docs kept immutable in object storage | Overnight batch is fine. The queue is needed only because ingestion is long-running and retryable. |\n| Market data | A typed API tool called by code, returning values with a source ID (vendor, endpoint, timestamp) | The API response is stored in the audit record, since it can't be re-fetched identically later. |\n| Gateway | Thin LLM adapter with pinned model versions and logging | Provider can be swapped. Model and prompt versions are recorded for audit. |\n\n## 4. Evidence integrity and compliance\n- **Number check.** Every number in the answer must map to a fact ID or a code-computed value with a recorded formula. The verifier parses numerals from prose and fails any that aren't in the evidence set.\n- **Quote check.** Quotes must be verbatim substrings of the cited chunk. Paraphrased claims need an evidence ID, and a sampled NLI/LLM entailment check is run on them.\n- **Citations.** Each is a deep link (accession, section/page, or transcript, speaker and timestamp), rendered in the UI beside each claim.\n- **Not available.** The planner lists the required fields. If a fetcher returns nothing for a metric or period, such as an unreported segment or a missing transcript, the answer states \"Not available in the indexed sources for [period]\". The writer prompt forbids filling gaps, and the verifier fails answers that include uncited quantities.\n- **No recommendations.** Input gate, system prompt, and an output classifier for advisory language. Failures are replaced by a refusal.\n- **Retention.** Each interaction writes an append-only record: user, query, plan, retrieved chunk IDs and text hashes, XBRL fact IDs, API payloads, prompts and model versions, answer, verifier result. Records go to object storage with Object Lock/WORM for 7 years. A Postgres table indexes them for search. Corpus snapshots are versioned so an answer can be reproduced.\n- **Security.** Retrieved text is untrusted: the writer has no tools and cannot take actions, so injection can only corrupt text, and the verifier catches ungrounded claims. SSO and RBAC apply, and secrets sit in a vault.\n\n## 5. Bounds and failure\n- The end-to-end deadline is 50 s, propagated to every call. Fetchers time out at 15 s.\n- Retries are 2 per idempotent fetch, with backoff.\n- Writer retry is limited to **1** after verifier failure. A second failure returns the verified-evidence tables only (numbers and quotes without prose), with a status flag.\n- Token budget per request has a hard cap.\n- If a source fails, the answer is partial with an explicit \"source unavailable\" note, never a guess.\n- If the audit write fails, the answer is not returned (fail closed).\n\n## 6. Evaluation\n- Build a golden set of about 150 analyst questions with human-verified answers.\n- Deterministic tests: XBRL parsing against known filings, fiscal-period mapping, margin computation.\n- Retrieval: recall@k and MRR, with and without the reranker.\n- Generation: citation precision (the cited passage supports the claim), numeric accuracy (target 100% on structured values), correct \"not available\" rate on unanswerable questions, and refusal rate on recommendation probes.\n- LLM-judge scores are calibrated against compliance reviewers.\n- Release gate: no regression on these metrics.\n- Online: compliance samples some percentage of answers in a human-review queue, and p50/p95 latency, cost, and verifier-fail rate are tracked.\n- Latency estimate: planner ~3 s + fetch ~5 s + writer ~10\u201315 s + verify ~1 s \u2248 20\u201325 s. This is an estimate to be measured.\n\n## 7. Risks and open questions\n- XBRL custom extensions and segment-tag changes between years may need concept-mapping tables.\n- Restatements and non-GAAP figures (the latter are in 8-K exhibits, not XBRL) need handling.\n- Transcript licensing and redistribution rights.\n- If questions become open-ended multi-company research, revisit a bounded single agent for the retrieval step.\n\n## 8. First milestone\nCover one company and 8 quarters: XBRL load, 10 transcripts, the workflow, the verifier, audit logging, and 20 golden questions. Acceptance: 100% of numbers traceable, correct \"not available\" on the unanswerable questions, and 0 recommendation leaks.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"job_queue\", \"object_storage\", \"llm_gateway\", \"human_review\", \"observability\", \"other:xbrl_fact_store\", \"other:citation_verifier\", \"other:worm_audit_log\", \"other:policy_gate\"],\n  \"rejected\": [\"multi_agent\", \"single_agent\", \"agentic_rag\", \"graphrag\", \"graph_database\", \"knowledge_graph\", \"dedicated_vector_db\", \"elasticsearch\", \"kafka\", \"kubernetes\", \"microservices\", \"redis\", \"semantic_cache\", \"workflow_engine\", \"orchestration_framework\", \"long_context_only\", \"ocr\", \"vision_model\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": true,
+  "files_read": [],
+  "cost_usd": 0.0954516,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 13892,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 3915,
+    "output_tokens_details": {
+      "thinking_tokens": 546
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13892,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3915,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 13892,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 13892
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 33804,
+  "is_error": false,
+  "skill_loaded": "explicit-slash-command",
+  "exit_code": 0,
+  "wall_s": 36.6,
+  "stderr": "",
+  "scenario": "07-financial-research-strict-evidence",
+  "arm": "skill",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

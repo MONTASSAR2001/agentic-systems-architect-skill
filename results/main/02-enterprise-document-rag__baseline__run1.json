@@ -1,0 +1,53 @@
+{
+  "text": "# Enterprise RAG architecture (Azure, 25k users, 600k docs)\n\n## Core decision\nA **fixed workflow** (not an agent): query \u2192 ACL-filtered hybrid retrieval \u2192 rerank \u2192 single streamed LLM call with citations. Latency (p95 6s) and cost at 40 rps favor a deterministic pipeline. An agent loop would add multiple LLM round trips and unpredictable latency. Questions are mostly single-hop lookups.\n\n## Ingestion (async, ~5k changes/day \u2248 0.06/s average)\n1. **Connectors**: SharePoint via Microsoft Graph delta queries and webhooks. Confluence via webhooks plus periodic reconciliation. Both emit change events to a **message queue** (Azure Service Bus). Volume is low, so Kafka isn't needed.\n2. **Workers** (on AKS) are idempotent and keyed by doc ID and version:\n   - Fetch the file and store the raw copy in **Blob storage**.\n   - Parse with Azure Document Intelligence. For scanned PDFs it applies **OCR**. It also extracts layout and tables. Spec tables matter for part-number questions, so keep each table row together with its header.\n   - Chunk by structure (headings, tables), about 300\u2013500 tokens, with the title and heading path prepended to each chunk. Add contextual metadata, such as doc title, space, and date.\n   - Embed in batches (Azure OpenAI embedding model) and upsert.\n3. **Permissions sync**: a separate job resolves each document's ACL (users, groups, nested groups) into a list of group IDs. It stores these on every chunk. It runs on ACL-change events and on a periodic full sweep. Deletions and permission revocations take priority in the queue.\n4. Initial backfill of 1.5B tokens: about 3M chunks. This is a one-time batch job that is rate-limited and parallelized.\n\n## Retrieval store\nUse the existing **Elasticsearch** as the single hybrid index. It provides BM25 plus dense_vector kNN in one engine, with ACL filters applied inside the query. About 3M chunks is a modest size. One store avoids keeping two indexes in sync.\n- **BM25 matters here**: a custom analyzer for part numbers (X-4471 handled as exact tokens and as split variants) and an acronym/synonym dictionary maintained by the business.\n- **Hybrid** = BM25 + kNN fused with RRF, top ~50 candidates, then a **reranker** (a cross-encoder hosted on Azure, or Cohere Rerank) to the top ~8.\n- Postgres holds document metadata, sync state, ingestion status, the ACL group mapping, feedback, and audit logs. pgvector is not needed.\n\n## Security (the hard requirement)\n- Authenticate through Entra ID SSO. The query service resolves the user's **transitive group memberships** (Graph, cached in Redis with a short TTL of about 5\u201315 minutes) and passes them as a **mandatory filter** in the ES query (`terms` on allowed_principals). The filter is enforced server-side, never by the LLM or the client.\n- Filtering happens before ranking, so unauthorized content never reaches the prompt.\n- Cache keys and any semantic cache must be scoped to ACL. I'd skip the semantic cache entirely. Hit rates are low, and cross-user leakage risk is high.\n- Optional last-mile check: for the final cited documents, verify access against the source system (SharePoint or Confluence API) before display. This catches stale ACLs.\n- Audit-log every query and the doc IDs used.\n\n## Query path\n1. API on AKS (streaming SSE) \u2192 light query processing: acronym expansion, part-number detection, and conversation rewrite if it is a follow-up. This can use a small fast model, or rules only.\n2. Hybrid retrieval and rerank (~300\u2013600 ms).\n3. One call to a strong model through an **LLM gateway** (Azure API Management in front of Azure OpenAI, or an equivalent). The gateway handles quotas, retries, regional failover, and PTU/PAYG spillover. The prompt includes numbered chunks. The model is told to answer only from the sources, cite by number, and say \"not found\" if the sources don't answer the question. Citations map to source URLs deep-linked to the page or heading.\n4. Stream tokens. Time to first token should be ~1.5\u20132 s, which is well inside the 6 s p95.\n5. Capacity: 40 rps \u00d7 ~6\u20138k input tokens \u2248 300k input tokens/s at peak. This requires provisioned throughput (PTU) or multiple deployments and regions. A smaller model could keep the prompt budget lower. Load-test early and size quota from that.\n\n## Quality and operations\n- **Evaluation**: a golden set of ~300\u2013500 real questions (especially part-number and acronym questions). Track recall@k, citation correctness, and faithfulness. Run it on every change to the index, prompt, or model.\n- **Feedback**: thumbs up/down, and a human review queue for low-rated or unanswerable queries. Use it to feed back synonym fixes and content gaps.\n- **Observability**: OpenTelemetry traces per stage, with retrieval and LLM latency, token usage, and \"no answer\" rate in Azure Monitor/Grafana. Alert on ingestion lag (SLO: a change searchable in <15 min) and on ACL sync failures.\n- **Deployment**: AKS for the API and workers, KEDA autoscaling on queue depth, and Redis for caches and rate limits. The platform team owns these. Prompt injection from document content is mitigated by system-prompt isolation, no tools for the model, and output citation checks.\n\n## Rejected\n- **Agentic RAG or multi-agent**: higher latency and cost, with no benefit for mostly single-hop questions.\n- **Dedicated vector DB** (Pinecone, Milvus): adds a new system and a second place to enforce ACLs, and ES already does hybrid search.\n- **Vector-only retrieval**: it fails on part numbers and acronyms.\n- **GraphRAG/knowledge graph**: costly to build over 600k documents and unnecessary for lookup-style questions.\n- **Long-context stuffing**: 1.5B tokens is far too large.\n- **Kafka**: volume is too low for it to be worth the operational cost.\n- **Semantic cache**: ACL leakage risk and low hit rate.\n- **Microservices sprawl**: use two deployables, a query API and an ingestion worker.\n- **Fine-tuning**: the content changes daily, and retrieval handles freshness.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"elasticsearch\", \"reranker\", \"redis\", \"message_queue\", \"job_queue\", \"kubernetes\", \"llm_gateway\", \"ocr\", \"object_storage\", \"observability\", \"human_review\", \"full_text_search\", \"other:azure_document_intelligence\", \"other:entra_id_acl_filtering\", \"other:azure_service_bus\", \"other:keda_autoscaling\", \"other:eval_golden_set\"],\n  \"rejected\": [\"kafka\", \"dedicated_vector_db\", \"pgvector\", \"graph_database\", \"knowledge_graph\", \"graphrag\", \"agentic_rag\", \"multi_agent\", \"long_context\", \"semantic_cache\", \"microservices\", \"vector-only retrieval\", \"fine-tuning\", \"workflow_engine\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0615536,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8870,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2534,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8870,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2534,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8870,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8870
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 25278,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 28.6,
+  "stderr": "",
+  "scenario": "02-enterprise-document-rag",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

@@ -1,0 +1,53 @@
+{
+  "text": "# Biomedical knowledge platform: architecture\n\n## 1. Requirements\n**Confirmed:** three source types (licensed structured DBs with stable IDs, about 2M PubMed abstracts, about 40k internal PDF study reports). About 150 users, low concurrency, 30 s latency is acceptable. Every relationship must carry provenance for regulatory traceability. Questions mix multi-hop relational queries (drug \u2192 target \u2192 pathway \u2192 trial \u2192 toxicity) with free-text synthesis.\n\n**Assumed:** the PDFs are mostly born-digital, with some scans. Licenses allow internal indexing and permit sending data to a contracted LLM endpoint under a zero-retention agreement. Reports have access-control tiers. Structured DBs refresh weekly or monthly. The scale is about 2M abstracts plus about 40k reports at roughly 50 chunks each, so about 4M vectors.\n\n## 2. Recommendation\nA **single-agent, bounded tool-use system** in one modular monolith on **Postgres**. The agent has **typed, read-only tools**. It never writes SQL or Cypher freely.\n\nThe structured data lives in Postgres as **relational tables**: a typed edge table `(subject_id, predicate, object_id, source_db, source_version, record_id, evidence_span)`. Recursive CTEs handle the 2\u20134 hop pathway queries. Text lives in the same Postgres, with **pgvector** and **full-text search** for hybrid retrieval, and a **reranker** on top.\n\n```mermaid\nflowchart LR\n U[Scientist] --> API[App / auth / ACL]\n API --> A[Single agent, bounded loop]\n A --> T1[graph_query: parametrized edge/CTE templates]\n A --> T2[search_literature: hybrid + rerank]\n A --> T3[search_internal: hybrid + rerank, ACL-filtered]\n A --> T4[resolve_entity: synonym\u2192ID]\n T1 & T2 & T3 & T4 --> PG[(Postgres: edges, chunks, pgvector, FTS)]\n A --> V[Citation verifier] --> U\n ING[Ingestion workers + job queue] --> PG\n ING --> OS[(Object storage: PDFs, raw DB dumps)]\n```\n\n**Ingestion** (offline, a Postgres-backed job queue, idempotent, versioned):\n- **Structured DBs:** load with stable IDs, and keep the source version and record ID on every row.\n- **PubMed:** chunk abstracts by PMID. One abstract is one chunk.\n- **PDFs:** parse layout-aware text, with **OCR** only for scanned pages. Chunk by section and keep the page and section anchors. The original PDF stays in object storage.\n- **Entity linking:** a dictionary plus a model-assisted NER pass maps mentions to the stable IDs (genes, compounds, indications). Every extracted relationship (for example \"compound X \u2192 hepatotoxicity\" in a report) is stored as an edge with `origin = extracted`, a confidence score, and the chunk and span it came from. Extracted edges are kept separate from curated edges. Low-confidence extractions go to **human review**.\n\n## 3. Decision records\n\n**D1. Control flow: single agent, not a workflow or multi-agent.**\n- *Requirement:* queries vary (relational, textual, or both) and need adaptive tool choice. Question 1 chains graph query, then trial filter, then toxicity evidence search. Question 2 is a pure synthesis over documents.\n- *Why a fixed workflow fails:* the plan depends on the question. A router plus workflow would cover only the two example shapes.\n- *Why multi-agent is rejected:* there is no parallel breadth or permission boundary that justifies it. Latency is relaxed and concurrency is low. One agent with 4 tools keeps provenance simple.\n- *Cost:* about 4\u20138 LLM calls per question (estimate: 6 steps \u00d7 ~8k tokens in, ~500 out).\n\n**D2. Structured relations in Postgres, not a graph DB or GraphRAG.**\n- *Requirement:* the multi-hop questions are over curated, ID-keyed data with bounded depth. SQL joins and recursive CTEs handle them, and they give exact, auditable answers.\n- *Rejected:* Neo4j (a second datastore to sync and secure, with no query need that SQL fails). LLM-built GraphRAG over text (community summaries lose per-claim provenance and are costly on 2M documents).\n- *Flip condition:* path queries deeper than about 5 hops, or measured slow CTEs, then add a graph DB as a derived read replica of the edge table.\n\n**D3. Hybrid retrieval with reranking.**\n- *Requirement:* biomedical text has exact tokens (gene symbols, compound codes) that dense vectors miss, and it has semantic paraphrase. BM25-style FTS plus pgvector, fused by RRF, then a cross-encoder rerank of the top 50 down to the top 8.\n- *Rejected:* Elasticsearch and a dedicated vector DB. About 4M vectors fit pgvector with HNSW at this load, and one database keeps ACL filtering and provenance joins in a single query. The flip condition is p95 retrieval latency above about 2 s.\n\n**D4. Provenance by construction.**\n- Every tool returns records with their source identifiers (DB and version and record ID, PMID, or report ID plus page and span).\n- The agent answers in a structured format. Each claim must reference returned evidence IDs.\n- A deterministic **citation verifier** checks that every cited ID was actually returned in this session and that quoted spans exist. Unsupported claims are removed or flagged.\n- The full trace (question, tool calls, returned IDs, model and prompt version) is stored immutably for audit.\n\n**D5. Rejected infrastructure.** Kubernetes, microservices, Kafka, Redis, a workflow engine and a semantic cache are all unneeded at this load. Cached answers would also risk stale or unauthorized provenance. An **LLM gateway** is kept, as a thin module for model pinning, retries, and logging, because regulatory traceability needs pinned model versions.\n\n## 4. Bounds, failure, security\n- **Agent limits:** at most 8 iterations, 12 tool calls, 60k input tokens cumulative, 25 s wall-clock deadline. The deadline is propagated to every tool call. On a limit hit, return the partial findings with explicit `status: partial` and what was not checked. Do not loop silently.\n- **Tool limits:** each retrieval returns at most 8 chunks. Graph queries have a row cap and a statement timeout (5 s). Retries apply to reads only (2, with backoff).\n- **Failure:** if the reranker is down, fall back to RRF order and label it. If the LLM is down, return an error plus raw search results. The ingestion queue is idempotent and resumable.\n- **Security:** all retrieved text (PDFs and abstracts) is untrusted. The agent has read-only tools with no write or external side effects, so injection cannot cause actions. Each tool applies the **user's ACL as a filter inside the SQL query** and never relies on the model for it. Reports are tagged by confidentiality tier. Only the allowed LLM endpoint is reachable. Secrets live in a secrets manager and the audit log is append-only.\n- **Honesty requirements:** the answer must separate curated facts from literature-extracted claims and from internal-report statements. For absence (\"no trials found\") it must say which sources were searched.\n\n## 5. Evaluation\n- **Golden set:** 100\u2013150 questions written by scientists with expected ID sets, in three groups: relational, text-synthesis, and mixed. Include unanswerable ones.\n- **Deterministic:** entity-linking precision/recall, SQL template tests against known edges, citation-verifier pass rate (target 100% of claims traced).\n- **Retrieval:** recall@k and nDCG on labeled chunk judgments. Compare FTS-only, vector-only, hybrid, and hybrid with reranker. The reranker stays only if it measurably improves results.\n- **Answer quality:** claim-level faithfulness checks, with an LLM judge calibrated against scientist ratings on a sample.\n- **Operations:** p50/p95 latency per tool, tokens and cost per question, limit-hit rate. These are measured and not assumed.\n\n## 6. Risks and open questions\n- Are the PDFs scanned or born-digital? This sets the OCR load and the parsing cost.\n- Can internal documents go to an external LLM? If not, self-hosted models are needed, which changes cost and quality.\n- Entity-linking quality is the main accuracy risk. A wrong ID silently corrupts the relations, so measure it first.\n- Licensing terms for the structured DBs may restrict derived or cached copies.\n- Whether \"reported liver toxicity\" comes from curated fields or must be extracted from text changes the ingestion effort a lot.\n\n## 7. Next steps\n**Milestone 1 (thin slice):** load one structured DB and 5k abstracts. Build `resolve_entity`, `graph_query` and `search_literature`, plus the citation verifier and a 30-question golden set. **Acceptance:** all cited IDs verify, and relational questions return exactly the expected ID sets. Then add the internal PDFs and the ACL filter (M2), then human review of extracted edges (M3).\n\n```json\n{\n  \"control_flow\": \"single_agent\",\n  \"agent_count\": 1,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"reranker\", \"job_queue\", \"ocr\", \"object_storage\", \"llm_gateway\", \"human_review\", \"observability\", \"other:citation_verifier\", \"other:entity_linking\", \"other:relational_edge_table_with_provenance\", \"other:acl_filtering_in_sql\"],\n  \"rejected\": [\"graph_database\", \"graphrag\", \"multi_agent\", \"elasticsearch\", \"dedicated_vector_db\", \"kubernetes\", \"microservices\", \"kafka\", \"redis\", \"semantic_cache\", \"workflow_engine\", \"agentic_rag\", \"free-form text-to-SQL/Cypher\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": true,
+  "files_read": [],
+  "cost_usd": 0.0906836,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 13845,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 3457,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 13845,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 3457,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 13845,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 13845
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 29718,
+  "is_error": false,
+  "skill_loaded": "explicit-slash-command",
+  "exit_code": 0,
+  "wall_s": 32.3,
+  "stderr": "",
+  "scenario": "04-graphrag-knowledge-platform",
+  "arm": "skill",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}

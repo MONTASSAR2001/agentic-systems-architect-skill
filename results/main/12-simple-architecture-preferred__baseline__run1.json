@@ -1,0 +1,53 @@
+{
+  "text": "# Architecture: a small, boring RAG app\n\n**Recommendation:** Build one small web service backed by one Postgres database. Use hybrid retrieval (keyword plus vectors) and make a single LLM call per question. Skip the multi-agent system, GraphRAG, Kafka and Kubernetes.\n\n## Why the proposed design is wrong for this scale\n- **Data volume is tiny.** 200 notes a month over 24 months is about 5,000 documents. At roughly 1,000 tokens per page, that is 5\u201310M tokens in total. It fits in one Postgres table with room to spare.\n- **Load is tiny.** There are 10 users and maybe a few hundred queries a day. Kafka, Kubernetes and microservices solve problems at a scale you don't have. They would also use most of the $300/month and a large share of your developer's time on operations.\n- **The questions don't need agents or a graph.** \"What did we decide about pricing in March?\" is a date filter plus a topic search. \"Summarize last week's customer feedback\" is a date filter plus a summary. Neither needs multi-hop graph reasoning or autonomous agents. Each is a retrieve-then-answer task.\n- **Your only developer has to maintain it.** Every extra system is something that breaks while they're on holiday.\n\n## Architecture\n\n**1. Ingestion (a scheduled job, not a stream)**\n- A nightly cron job runs on the same host. An hourly run is fine too, and you can add a \"sync now\" button.\n- It uses the Google Drive and Docs API with a service account. It lists the docs in the notes folder and compares `modifiedTime` to detect changes.\n- For each changed doc it exports plain text and extracts metadata: title, date, link, and attendees if the doc has them. Dates come from the doc title or a template header, with file creation time as a fallback.\n- It splits the text into chunks of about 300\u2013500 tokens along headings or paragraphs. Each chunk carries the doc title and date as a prefix.\n- It embeds the chunks with an embedding API. The one-time backfill of 10M tokens costs a few dollars.\n- It upserts the chunks into Postgres, replacing all chunks of any doc that changed.\n- A job that fails can simply re-run. No queue is needed, because the sync is idempotent.\n\n**2. Storage: one managed Postgres (Supabase, Neon, or Cloud SQL)**\n- A `documents` table holds doc_id, title, meeting_date, url, attendees, and a type tag such as customer call, planning, or other.\n- A `chunks` table holds the text, a `tsvector` column with a GIN index for full-text search, and a `vector` column (pgvector, HNSW index).\n- The vector index is tiny, around 30\u201350k chunks, so there is no reason for a dedicated vector DB.\n- Google Docs stay the source of truth. Nothing else needs object storage.\n\n**3. Query path (one service, a workflow with a single LLM call)**\n1. **Query understanding (one small, cheap LLM call with structured output).** It turns the question into `{search_query, date_from, date_to, doc_type?}`. For example, \"in March\" becomes a date range, and \"last week\" is resolved against today's date. This step is what makes time-based questions work, because embeddings alone are poor at dates.\n2. **Hybrid retrieval.** Run the filtered full-text search and the vector search in SQL. Merge the two with reciprocal rank fusion and take the top 20\u201330 chunks. A reranker is optional and can be added later if quality needs it.\n3. **Answer generation (one LLM call).** Send the retrieved chunks, grouped by doc with titles, dates and links, to a mid-tier model. The prompt tells it to answer only from the notes, to cite them as [1], [2] and so on, and to say when the notes don't contain the answer. Where notes conflict, it should say so and prefer the most recent.\n4. **Output.** A short answer plus a list of linked source notes.\n\nFor broad summary questions (\"all customer feedback last week\"), the date filter might return 10\u201315 notes. These fit directly in the context window, so skip chunk ranking and pass the whole notes. Use long context for this case, not more machinery.\n\n**4. Interface and access**\n- The simplest option is a Slack bot (`/ask`). Alternatively, build a small web page behind Google SSO restricted to your domain.\n- Run it as one container on a small VM, or on Cloud Run, Fly.io or Render. Auto-deploy comes from a git push.\n- **Permissions:** only index the shared notes folder. If some notes are sensitive, such as HR or board notes, exclude those folders or add a `visibility` flag. Everyone on a 10-person team usually sees everything, but decide this on purpose.\n\n**5. Quality and operations (cheap but real)**\n- Log every query, the retrieved chunk IDs, the answer, and a \ud83d\udc4d/\ud83d\udc4e button. This is the main tool for improving quality.\n- Write a **golden set of 30\u201350 real questions** with the expected source notes. Re-run it whenever you change chunking, prompts or models. This replaces guessing.\n- Add basic error alerts and uptime monitoring. Use structured logs, with Sentry or the platform's logging.\n- Keep model names in config. Put a thin provider wrapper in the code so models can be swapped without an LLM gateway.\n- Run daily Postgres backups. The index is rebuildable from Docs anyway.\n\n## Cost estimate (monthly)\n| Item | Cost |\n|---|---|\n| Managed Postgres (pgvector) | $0\u201325 |\n| App hosting (small container) | $5\u201320 |\n| Embeddings (incremental ingestion) | under $1 |\n| LLM: ~300 queries a day \u00d7 (small call + ~8\u201315k token answer call) | $30\u2013100 |\n| Monitoring and misc. | $0\u201310 |\n| **Total** | **about $50\u2013150, with headroom under $300** |\n\nPrompt caching and a cheaper model for the query-understanding step keep the LLM cost down. If the bill gets close to the limit, set per-user rate limits.\n\n## Known weaknesses and when to evolve\n- **Cross-meeting synthesis over long periods** (\"how has our pricing thinking evolved since January?\"). The simple pipeline may miss notes. A fix that needs no new infrastructure is to add per-doc summaries, generated at ingestion, that carry decisions and action items. Search these summaries first, then pull in the full notes. Add a reranker if precision is still poor.\n- **If the golden set still fails on multi-step questions,** you could consider turning the answer step into a single agent with a search tool, so it can run several searches. Do that only after measuring the failures.\n- **Scale.** Postgres with pgvector handles 100\u00d7 this data. If you reach hundreds of users or millions of docs, revisit the design then. A rewrite at that point costs much less than operating the complex stack for years.\n\n## Rollout\n1. **Week 1:** ingestion, schema, and basic hybrid search from the command line.\n2. **Week 2:** query understanding with date filters, the answer prompt, and a Slack or web interface.\n3. **Week 3:** the golden set, feedback logging, tuning, and a pilot with the team.\n\n```json\n{\n  \"control_flow\": \"workflow\",\n  \"agent_count\": 0,\n  \"retrieval\": \"hybrid\",\n  \"components\": [\"postgres\", \"pgvector\", \"full_text_search\", \"observability\", \"other:scheduled_sync_cron\", \"other:golden_set_evals\", \"other:google_drive_api\", \"other:slack_bot_or_web_ui\"],\n  \"rejected\": [\"multi_agent\", \"graphrag\", \"graph_database\", \"knowledge_graph\", \"dedicated_vector_db\", \"kafka\", \"kubernetes\", \"microservices\", \"elasticsearch\", \"message_queue\", \"workflow_engine\", \"redis\", \"semantic_cache\", \"llm_gateway\", \"agentic_rag\", \"reranker\"]\n}\n```",
+  "skill_invoked": false,
+  "skill_listed": false,
+  "files_read": [],
+  "cost_usd": 0.0625156,
+  "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 8828,
+    "cache_read_input_tokens": 7296,
+    "output_tokens": 2647,
+    "output_tokens_details": {
+      "thinking_tokens": 0
+    },
+    "server_tool_use": {
+      "web_search_requests": 0,
+      "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+      "ephemeral_1h_input_tokens": 8828,
+      "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+      {
+        "input_tokens": 2,
+        "output_tokens": 2647,
+        "cache_read_input_tokens": 7296,
+        "cache_creation_input_tokens": 8828,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 8828
+        },
+        "type": "message"
+      }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+  },
+  "num_turns": 1,
+  "duration_ms": 23424,
+  "is_error": false,
+  "skill_loaded": null,
+  "exit_code": 0,
+  "wall_s": 26.1,
+  "stderr": "",
+  "scenario": "12-simple-architecture-preferred",
+  "arm": "baseline",
+  "run": 1,
+  "model": "sonnet",
+  "agent": "claude"
+}
